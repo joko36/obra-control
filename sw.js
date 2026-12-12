@@ -1,6 +1,6 @@
 // OBRA CONTROL – service worker: guarda la app en el equipo para que abra sin señal.
-const CACHE = 'obra-control-v1';
-const APP = ['./', './index.html', './manifest.webmanifest', './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png', './icons/favicon.png'];
+const CACHE = 'obra-control-v2';
+const APP = ['./', './index.html', './manifest.webmanifest', './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png', './icons/favicon.png', './vendor/xlsx.full.min.js'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(APP)).then(() => self.skipWaiting()));
 });

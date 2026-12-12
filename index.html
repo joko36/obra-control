@@ -149,6 +149,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <input type="file" id="cam" accept="image/*" capture="environment" hidden>
 <input type="file" id="gal" accept="image/*" multiple hidden>
 <input type="file" id="imp" accept="application/json,.json" hidden>
+<input type="file" id="xls" accept=".xlsx,.xls,.xlsm,.ods,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden>
 
 <script>
 {
@@ -255,9 +256,10 @@ V.proyecto=async c=>{
 const T={};
 T.partidas=async(p,r)=>{
   const h=r.parts.sort((a,b)=>a.codigo.localeCompare(b.codigo,'es',{numeric:true})).map(x=>{const e=r.porP[x.id];return`<button class="item" data-pa="${esc(x.id)}"><div class="sp"><div class="t"><span class="mono">${esc(x.codigo)}</span> ${esc(x.descripcion)}</div><div class="s">${qty(e.med)} de ${qty(x.cantidad)} ${esc(x.unidad)} · ${rd(e.monto)}</div><div class="bar" style="margin-top:6px"><i class="${e.pct>100?'over':''}" style="width:${Math.min(100,e.pct).toFixed(1)}%"></i></div></div><span class="pill ${e.pct>100?'bad':''}">${e.pct.toFixed(0)}%</span></button>`}).join('');
-  $('#tab').innerHTML=`${h?`<div class="list">${h}</div>`:'<div class="card empty">Sin partidas. Agrega las del presupuesto.</div>'}<button class="btn block" id="npa" style="margin-top:12px">+ Partida</button>`;
+  $('#tab').innerHTML=`${h?`<div class="list">${h}</div>`:'<div class="card empty">Sin partidas. Agrega las del presupuesto.</div>'}<div class="actions" style="margin-top:12px"><button class="btn pri" id="xlb">Importar Excel</button><button class="btn" id="npa">+ Partida</button></div>`;
   document.querySelectorAll('[data-pa]').forEach(b=>b.onclick=()=>go('partida',{id:b.dataset.pa}));
   $('#npa').onclick=()=>formPartida(p.id);
+  $('#xlb').onclick=()=>abrirExcel(p.id);
 };
 T.visitas=async p=>{
   const vs=(await db.all('visitas')).filter(v=>v.proyecto_id==p.id).sort((a,b)=>b.fecha.localeCompare(a.fecha));
@@ -346,7 +348,7 @@ V.ajustes=async()=>{
   <div class="actions"><button class="btn pri" id="ex">Exportar respaldo</button><button class="btn" id="im">Importar respaldo</button></div></div>
   <div class="card"><h2 style="font-size:22px">Bitácora</h2><p class="muted" style="margin:6px 0 10px">Cada cambio queda registrado con fecha, usuario y equipo (${esc(DEV)}).</p><button class="btn" id="bi">Ver bitácora</button></div>
   ${standalone()?'':installCard()}
-  <p class="sample">OBRA CONTROL – Campo · versión 1 de prueba · ${navigator.onLine?'con señal':'sin señal'}</p>`;
+  <p class="sample">OBRA CONTROL – Campo · versión 1.1 de prueba · ${navigator.onLine?'con señal':'sin señal'}</p>`;
   $('#gs').onclick=()=>{LS.set('cfg',{nombre:$('#cn').value.trim(),cargo:$('#cc').value.trim(),institucion:$('#ci').value.trim()});toast('Guardado')};
   $('#ex').onclick=exportar;$('#im').onclick=()=>$('#imp').click();
   $('#bi').onclick=()=>go('bitacora');
@@ -424,7 +426,7 @@ function formProyecto(p){form(p?'Editar proyecto':'Nuevo proyecto',[{k:'codigo',
   if(!o.codigo||!o.nombre)return toast('Código y nombre son obligatorios');
   if(p){Object.assign(p,o);await guardar('proyectos',p)}else{const n=nuevo(o);n.gps=await gps();await guardar('proyectos',n,'crear');S.proyecto=n.id}render()})}
 const UNID=['m³','m²','ml','kg','qq','ud','gl','p²'];
-function formPartida(pid,pa){form(pa?'Editar partida':'Nueva partida',[{k:'codigo',l:'Código',r:1,half:1,ph:'3.2'},{k:'unidad',l:'Unidad',t:'select',o:UNID,half:1,d:'m³'},{k:'descripcion',l:'Descripción',r:1,ph:'Hormigón en columnas 210 kg/cm²'},{k:'cantidad',l:'Cantidad presupuestada',t:'number',half:1},{k:'precio',l:'Precio unitario RD$',t:'number',half:1}],pa||{},async o=>{
+function formPartida(pid,pa){form(pa?'Editar partida':'Nueva partida',[{k:'codigo',l:'Código',r:1,half:1,ph:'3.2'},{k:'unidad',l:'Unidad',t:'select',o:pa&&!UNID.includes(pa.unidad)?[...UNID,pa.unidad]:UNID,half:1,d:'m³'},{k:'descripcion',l:'Descripción',r:1,ph:'Hormigón en columnas 210 kg/cm²'},{k:'cantidad',l:'Cantidad presupuestada',t:'number',half:1},{k:'precio',l:'Precio unitario RD$',t:'number',half:1}],pa||{},async o=>{
   if(!o.codigo||!o.descripcion)return toast('Código y descripción son obligatorios');o.cantidad=r4(o.cantidad);o.precio=cents(o.precio)/100;
   if(pa){const antes=`${pa.cantidad} ${pa.unidad} a ${pa.precio}`;Object.assign(pa,o);await guardar('partidas',pa);if(antes!=`${pa.cantidad} ${pa.unidad} a ${pa.precio}`)await log('cambio de cantidad/precio','partidas',pa.id,`antes: ${antes}`)}else await guardar('partidas',nuevo({...o,proyecto_id:pid}),'crear');render()})}
 function formMedicion(pa){
@@ -474,6 +476,62 @@ $('#imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=
   let n=0;for(const s of STORES)for(const r of d[s]||[]){const ex=await db.get(s,r.id);if(ex&&(ex.version||0)>=(r.version||0))continue;
     if(s=='fotos'&&r.data){r.blob=await (await fetch(r.data)).blob();delete r.data}await db.put(s,r);n++}
   toast(`Importados ${n} registros`);root('inicio')}catch(err){toast('No se pudo importar: '+err.message)}};
+
+/* ---------- importar presupuesto desde Excel ---------- */
+const XL={};
+const loadXLSX=()=>window.XLSX?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement('script');s.src='vendor/xlsx.full.min.js';s.onload=res;s.onerror=()=>rej(new Error('no se pudo cargar el lector de Excel'));document.head.appendChild(s)});
+const numX=v=>{if(typeof v=='number')return v;let s=String(v??'').replace(/RD\$|\$|\s/gi,'');if(s==='')return'';if(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s))s=s.replace(/,/g,'');return num(s)};
+const normU=u=>{u=String(u??'').trim();const k=u.toLowerCase().replace(/\.$/,'');return({m3:'m³','m^3':'m³',m2:'m²','m^2':'m²',ml:'ml',m:'ml',und:'ud',u:'ud',ud:'ud',unid:'ud',unidad:'ud',p2:'p²',pa:'PA',gl:'gl',glb:'gl',kg:'kg',qq:'qq',lb:'lb',p3:'p³'})[k]||u};
+const KEYS={codigo:/^(no\.?|n[°º]\.?|item|ítem|c[oó]d(igo)?\.?|partida\s*no\.?|#)$/i,descripcion:/descrip|concepto|actividad|detalle|^partidas?$/i,unidad:/^(ud|und|unid(ad)?|u\.?\s*m\.?|u\.?)\.?$/i,cantidad:/cant|volum|metrad|^vol\.?$/i,precio:/p\.?\s*u\.?|precio|costo\s*unit|unitario/i};
+const CAMPOS=[['codigo','Partida / No.'],['descripcion','Descripción'],['unidad','Unidad'],['cantidad','Cantidad (volumetría)'],['precio','Precio unitario']];
+const SKIP=/^(sub-?total|total|itbis|gastos|imprevist|direcci[oó]n t[eé]cnica|seguro|fianza|transporte|supervisi|ley\s|c[oó]digo de trabajo|honorarios|administraci|beneficio|utilidad|mantenimiento)/i;
+const colName=i=>{let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=(i-m-1)/26}return s};
+function detectar(rows){let best={score:-1,row:0,map:{}};
+  for(let r=0;r<Math.min(rows.length,40);r++){const map={};let sc=0;(rows[r]||[]).forEach((c,i)=>{const t=String(c??'').trim();if(!t||t.length>40)return;for(const[k,re]of Object.entries(KEYS))if(map[k]==null&&re.test(t)){map[k]=i;sc++;break}});
+    if(map.precio!=null&&map.cantidad==null)sc-=.5;if(sc>best.score)best={score:sc,row:r,map}}
+  return best}
+function filas(){const{rows,hdr,map}=XL;const out=[];let cap='';let n=0;
+  for(let r=hdr+1;r<rows.length;r++){const row=rows[r]||[];const g=k=>map[k]==null||map[k]===''?'':row[map[k]];
+    const desc=String(g('descripcion')??'').replace(/\s+/g,' ').trim();const cant=numX(g('cantidad'));const pu=numX(g('precio'));const cod=String(g('codigo')??'').trim();
+    if(!desc)continue;
+    if(!(cant>0)){if(!(pu>0)&&desc.length<90)cap=(cod?cod+' ':'')+desc;continue}
+    n++;out.push({r:r+1,codigo:cod||String(n),descripcion:desc,unidad:normU(g('unidad'))||'ud',cantidad:r4(cant),precio:pu>0?cents(pu)/100:0,capitulo:cap,on:!SKIP.test(desc)})}
+  return out}
+async function abrirExcel(pid){XL.pid=pid;const i=$('#xls');i.value='';i.click()}
+$('#xls').onchange=async e=>{const f=e.target.files[0];if(!f)return;toast('Leyendo Excel…');
+  try{await loadXLSX();const wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:false});
+    XL.pid=XL.pid||S.proyecto;XL.file=f.name;XL.wb=wb;let best=null;wb.SheetNames.forEach((n,i)=>{const rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''});const d=detectar(rows);if(!best||d.score>best.score)best={...d,i,rows}});
+    if(!best)throw new Error('el archivo no tiene hojas');
+    XL.sheet=best.i;XL.rows=best.rows;XL.hdr=best.row;XL.map=best.map;XL.items=filas();go('importar')}
+  catch(err){console.error(err);toast('No se pudo leer: '+err.message)}};
+function cambiarHoja(i){XL.sheet=i;XL.rows=XLSX.utils.sheet_to_json(XL.wb.Sheets[XL.wb.SheetNames[i]],{header:1,raw:true,defval:''});const d=detectar(XL.rows);XL.hdr=d.row;XL.map=d.map;XL.items=filas();render()}
+V.importar=async()=>{
+  const p=await db.get('proyectos',XL.pid);if(!p||!XL.rows)return back();
+  setTitle('Importar presupuesto',XL.file);
+  const hdr=XL.rows[XL.hdr]||[];const ncol=Math.max(...XL.rows.slice(0,60).map(r=>r.length),1);
+  const opt=k=>`<option value="">— no tiene —</option>`+Array.from({length:ncol},(_,i)=>`<option value="${i}" ${XL.map[k]===i?'selected':''}>${colName(i)}${hdr[i]!==''&&hdr[i]!=null?' · '+esc(String(hdr[i]).slice(0,28)):''}</option>`).join('');
+  const sel=XL.items.filter(x=>x.on);const tot=sel.reduce((a,x)=>a+Math.round(x.cantidad*cents(x.precio)),0);
+  const exist=new Set((await db.all('partidas')).filter(x=>x.proyecto_id==p.id&&!x.anulado).map(x=>x.codigo));const upd=sel.filter(x=>exist.has(x.codigo)).length;
+  $('#main').innerHTML=`<div class="card sheet" style="padding:14px">
+   <p class="muted" style="margin:0">Revisa que cada dato venga de la columna correcta. Si algo sale mal, cambia la columna y la lista se actualiza.</p>
+   ${XL.wb.SheetNames.length>1?`<div class="f"><label for="xs">Hoja</label><select id="xs">${XL.wb.SheetNames.map((n,i)=>`<option value="${i}" ${i==XL.sheet?'selected':''}>${esc(n)}</option>`).join('')}</select></div>`:''}
+   <div class="f"><label for="xh">Fila de encabezados</label><input id="xh" type="text" inputmode="numeric" value="${XL.hdr+1}"></div>
+   <div class="two">${CAMPOS.map(([k,l])=>`<div class="f"><label for="xm_${k}">${l}</label><select id="xm_${k}" data-k="${k}">${opt(k)}</select></div>`).join('')}</div></div>
+  <div class="kpis"><div><div class="lbl">Partidas</div><div class="big">${sel.length}</div></div><div><div class="lbl">Ya existen</div><div class="big">${upd}</div></div><div><div class="lbl">Total</div><div style="font-weight:600">${rd(tot)}</div></div></div>
+  ${XL.items.length?`<div class="card" style="overflow-x:auto"><table><thead><tr><th></th><th>Partida</th><th class="n">Cant.</th><th class="n">P.U.</th></tr></thead><tbody>${XL.items.slice(0,400).map((x,i)=>`<tr style="${x.on?'':'opacity:.45'}"><td><input type="checkbox" data-x="${i}" ${x.on?'checked':''} aria-label="Incluir" style="width:22px;height:22px"></td><td><span class="mono">${esc(x.codigo)}</span> ${esc(x.descripcion)}${x.capitulo?`<br><span class="muted" style="font-size:12px">${esc(x.capitulo)}</span>`:''}</td><td class="n">${qty(x.cantidad)}<br>${esc(x.unidad)}</td><td class="n">${x.precio.toLocaleString('es-DO',{minimumFractionDigits:2})}</td></tr>`).join('')}</tbody></table>${XL.items.length>400?`<p class="sample">Se muestran 400 de ${XL.items.length}; se importan todas las marcadas.</p>`:''}<p class="sample">Las filas de totales, ITBIS y gastos indirectos vienen desmarcadas.</p></div>`:'<div class="card empty">No encontré partidas con cantidad. Revisa la fila de encabezados y las columnas.</div>'}
+  <button class="btn hv field block" id="xok" ${sel.length?'':'disabled'}>Importar ${sel.length} partidas</button>
+  <p class="sample">${upd?`Las ${upd} partidas con el mismo número se actualizan (cantidad, unidad y precio) y conservan sus mediciones; el cambio queda en la bitácora. `:''}Las demás se agregan nuevas.</p>`;
+  $('#xs')&&($('#xs').onchange=e=>cambiarHoja(+e.target.value));
+  $('#xh').onchange=e=>{const v=parseInt(e.target.value,10);if(v>0){XL.hdr=v-1;XL.items=filas();render()}};
+  document.querySelectorAll('[data-k]').forEach(s=>s.onchange=()=>{XL.map[s.dataset.k]=s.value===''?null:+s.value;XL.items=filas();render()});
+  document.querySelectorAll('[data-x]').forEach(c=>c.onchange=()=>{XL.items[+c.dataset.x].on=c.checked;render()});
+  $('#xok').onclick=async()=>{const all=(await db.all('partidas')).filter(x=>x.proyecto_id==p.id&&!x.anulado);let nN=0,nU=0;
+    for(const x of XL.items.filter(x=>x.on)){const{on,r,...d}=x;const ex=all.find(a=>a.codigo==d.codigo);
+      if(ex){const antes=`${ex.cantidad} ${ex.unidad} a ${ex.precio}`;Object.assign(ex,d);await guardar('partidas',ex,'importar Excel');await log('cambio por Excel','partidas',ex.id,`antes: ${antes}; archivo ${XL.file}`);nU++}
+      else{await guardar('partidas',nuevo({...d,proyecto_id:p.id,origen:XL.file}),'importar Excel');nN++}}
+    await log('importar Excel','proyectos',p.id,`${XL.file}: ${nN} nuevas, ${nU} actualizadas`);
+    toast(`${nN} partidas nuevas${nU?`, ${nU} actualizadas`:''}`);XL.rows=null;S.stack.pop();cur().tab='partidas';render()};
+};
 
 /* ---------- instalación ---------- */
 function standalone(){return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}
