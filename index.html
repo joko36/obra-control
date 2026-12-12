@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="es-DO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OBRA CONTROL – Campo</title>
+<meta name="claude:search" content="App de campo para supervisar obras de construcción: proyectos, partidas del presupuesto, hojas de medición con cálculo de cantidades y montos, reportes de visita con firma, fotos con fecha y GPS, e incidencias. Diseño móvil en azul petróleo con acentos amarillo seguridad y barra inferior con botón central para agregar. Funciona sin señal y se instala en la pantalla de inicio.">
+<meta name="description" content="Supervisión de obras en campo, sin necesidad de señal.">
+<meta name="theme-color" content="#14454F">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Obra Control">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+:root{color-scheme:light;
+  --bg:#F3F5F4;--paper:#fff;--ink:#16282C;--muted:#5B6B6E;--line:#D5DDDB;--brand:#14454F;--brand-ink:#14454F;--hv:#E8A317;--hv-ink:#3A2A00;
+  --ok:#2E7D4F;--warn:#B57A00;--bad:#C2392B;--crit:#7A1E2C;
+  --fd:"Barlow Condensed","Arial Narrow",Arial,sans-serif;--fb:"IBM Plex Sans",system-ui,-apple-system,sans-serif;--fm:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0F1719;--paper:#152124;--ink:#E4ECEB;--muted:#9AAEB0;--line:#2A3B3F;--brand-ink:#7CC3CF;--ok:#4FBF7F;--warn:#E3A92B;--bad:#EF6B5C;--crit:#D9536A}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0F1719;--paper:#152124;--ink:#E4ECEB;--muted:#9AAEB0;--line:#2A3B3F;--brand-ink:#7CC3CF;--ok:#4FBF7F;--warn:#E3A92B;--bad:#EF6B5C;--crit:#D9536A}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--fb);overflow-x:clip}
+body{padding-bottom:calc(84px + var(--sb))}
+h1,h2,h3{font-family:var(--fd);margin:0;line-height:1.05}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--hv);outline-offset:2px}
+
+header.top{position:sticky;top:0;z-index:20;background:var(--brand);color:#fff;padding:calc(var(--st) + 10px) max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left));display:flex;align-items:center;gap:10px}
+header.top .back{background:none;border:0;color:#fff;font-size:28px;line-height:1;width:44px;height:44px;margin-left:-10px;display:none}
+header.top .back.on{display:block}
+header.top h1{font-size:24px;text-transform:uppercase;letter-spacing:.02em;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header.top h1 small{display:block;font:500 12px/1.2 var(--fb);text-transform:none;letter-spacing:0;opacity:.8;overflow:hidden;text-overflow:ellipsis}
+.net{font:500 12px var(--fm);padding:4px 8px;border-radius:4px;background:rgba(255,255,255,.14);white-space:nowrap}
+.net.off{background:var(--hv);color:var(--hv-ink)}
+
+main{max-width:760px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right)) 16px max(16px,env(safe-area-inset-left));display:grid;gap:14px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:14px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sp{flex:1}
+.muted{color:var(--muted)}
+.mono{font-family:var(--fm);font-size:.88em}
+.big{font:700 34px/1 var(--fd)}
+.lbl{font-size:13px;color:var(--muted)}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kpis>div{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px}
+.list{display:grid;gap:0;background:var(--paper);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.item{display:flex;gap:12px;align-items:center;padding:12px 14px;border:0;border-top:1px solid var(--line);background:none;text-align:left;width:100%;min-height:60px}
+.item:first-child{border-top:0}
+.item .t{font-weight:600}
+.item .s{font-size:13px;color:var(--muted)}
+.item .chev{color:var(--muted);font-size:22px}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok)}
+.bar i.over{background:var(--bad)}
+.pill{font:500 12px var(--fm);padding:2px 7px;border-radius:10px;border:1px solid var(--line);white-space:nowrap}
+.pill.ok{background:var(--ok);color:#fff;border-color:transparent}
+.pill.warn{background:var(--hv);color:var(--hv-ink);border-color:transparent}
+.pill.bad{background:var(--bad);color:#fff;border-color:transparent}
+.pill.crit{background:var(--crit);color:#fff;border-color:transparent}
+.pill.x{text-decoration:line-through;opacity:.7}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.tabs button{flex:none;border:1px solid var(--line);background:var(--paper);border-radius:20px;padding:8px 14px;min-height:40px;font-weight:500}
+.tabs button[aria-pressed=true]{background:var(--brand);color:#fff;border-color:var(--brand)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:0 18px;border-radius:8px;border:1px solid var(--line);background:var(--paper);font-weight:600}
+.btn.pri{background:var(--brand);color:#fff;border-color:var(--brand)}
+.btn.hv{background:var(--hv);color:var(--hv-ink);border-color:var(--hv)}
+.btn.dan{color:var(--bad)}
+.btn.block{width:100%}
+.btn.field{min-height:72px;font-size:18px}
+.empty{padding:22px;text-align:center;color:var(--muted)}
+.grid-ph{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.grid-ph button{padding:0;border:0;background:var(--line);aspect-ratio:1;border-radius:4px;overflow:hidden}
+.grid-ph img{width:100%;height:100%;object-fit:cover;display:block}
+.sample{font-size:12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+td.n,th.n{text-align:right;font-family:var(--fm);font-size:13px;white-space:nowrap}
+
+nav.bottom{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--paper);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:6px 6px calc(6px + var(--sb))}
+nav.bottom button{background:none;border:0;display:grid;justify-items:center;gap:2px;font-size:11px;color:var(--muted);min-height:52px;padding:4px 0}
+nav.bottom button svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2}
+nav.bottom button.on{color:var(--brand-ink)}
+nav.bottom .plus{align-self:center}
+nav.bottom .plus span{width:58px;height:58px;margin-top:-26px;border-radius:50%;background:var(--hv);color:var(--hv-ink);display:grid;place-items:center;font:700 34px/1 var(--fd);box-shadow:0 4px 12px rgba(0,0,0,.25)}
+
+dialog{border:0;padding:0;width:100%;max-width:640px;max-height:92dvh;margin:auto auto 0;border-radius:14px 14px 0 0;background:var(--paper);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+@media(min-width:700px){dialog{margin:auto;border-radius:14px}}
+.sheet{display:grid;gap:12px;padding:18px 16px calc(18px + var(--sb))}
+.sheet h2{font-size:26px;text-transform:uppercase;color:var(--brand-ink)}
+.f{display:grid;gap:4px}
+.f label{font-size:14px;font-weight:500}
+.f input,.f select,.f textarea{width:100%;min-height:48px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--bg);font-size:16px}
+.f textarea{min-height:90px;resize:vertical}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.calc{font:600 15px var(--fm);background:var(--bg);border-radius:8px;padding:10px 12px}
+.sig{border:1px dashed var(--muted);border-radius:8px;background:#fff;width:100%;height:150px;touch-action:none;display:block}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+.actions .btn{flex:1}
+.toast{position:fixed;left:50%;bottom:calc(96px + var(--sb));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:50;font-weight:500;max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.viewer img{width:100%;border-radius:8px;display:block}
+.install{border-left:4px solid var(--hv)}
+.ios-share{display:inline-block;vertical-align:-4px;width:18px;height:18px}
+
+/* Informe imprimible */
+#report{display:none}
+@media print{
+  body{padding:0;background:#fff;color:#000}
+  header.top,nav.bottom,main,dialog,.toast{display:none!important}
+  #report{display:block;font:11pt/1.4 var(--fb);color:#000}
+  #report h1{font:700 20pt var(--fd);text-transform:uppercase}
+  #report h2{font:700 13pt var(--fd);text-transform:uppercase;margin-top:14pt;border-bottom:1.5pt solid #000}
+  #report .ph{display:grid;grid-template-columns:1fr 1fr;gap:8pt}
+  #report .ph figure{margin:0;break-inside:avoid}
+  #report .ph img{width:100%;height:auto}
+  #report .sigs{display:grid;grid-template-columns:1fr 1fr;gap:20pt;margin-top:24pt}
+  #report .sigs img{height:60pt}
+  #report td,#report th{border:.5pt solid #000;padding:3pt}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <button class="back" id="back" aria-label="Volver">‹</button>
+  <h1 id="ttl">Obra Control<small>Campo</small></h1>
+  <span class="net" id="net">En el equipo</span>
+</header>
+<main id="main"><p class="muted">Cargando…</p></main>
+<div id="report"></div>
+<nav class="bottom" aria-label="Secciones">
+  <button data-nav="inicio" class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Inicio</button>
+  <button data-nav="fotos"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="4"/><path d="M8 6l2-3h4l2 3"/></svg>Fotos</button>
+  <button data-nav="mas" class="plus" aria-label="Agregar"><span>+</span></button>
+  <button data-nav="incidencias"><svg viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>Incidencias</button>
+  <button data-nav="ajustes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Ajustes</button>
+</nav>
+<dialog id="dlg"><form method="dialog" class="sheet" id="sheet"></form></dialog>
+<div class="toast" id="toast" role="status"></div>
+<input type="file" id="cam" accept="image/*" capture="environment" hidden>
+<input type="file" id="gal" accept="image/*" multiple hidden>
+<input type="file" id="imp" accept="application/json,.json" hidden>
+
+<script>
+{
+/* ---------- utilidades ---------- */
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>(crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c=='x'?r:(r&3|8)).toString(16)}));
+const now=()=>new Date().toISOString();
+const pad=n=>String(n).padStart(2,'0');
+const hoy=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+const fFecha=s=>{if(!s)return'';const d=s.length==10?new Date(s+'T12:00'):new Date(s);return d.toLocaleDateString('es-DO',{day:'2-digit',month:'short',year:'numeric'})};
+const fHora=s=>s?new Date(s).toLocaleString('es-DO',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+const num=v=>{v=String(v??'').trim().replace(/\s/g,'');if(v==='')return'';if(v.includes(',')&&v.includes('.'))v=v.replace(/,/g,'');else v=v.replace(',','.');const n=+v;return isNaN(n)?'':n};
+const r4=x=>Math.round((+x||0)*10000)/10000;
+const cents=x=>Math.round((+x||0)*100);
+const rd=c=>'RD$ '+(c/100).toLocaleString('es-DO',{minimumFractionDigits:2,maximumFractionDigits:2});
+const qty=x=>(+x||0).toLocaleString('es-DO',{maximumFractionDigits:4});
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),2600)};
+const LS={get(k,d){try{return JSON.parse(localStorage.getItem('oc.'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('oc.'+k,JSON.stringify(v))}catch(e){}}};
+const DEV=LS.get('dev')||(()=>{const d='eq-'+uid().slice(0,8);LS.set('dev',d);return d})();
+
+/* ---------- base de datos local (IndexedDB, con respaldo en memoria) ---------- */
+const STORES=['proyectos','partidas','mediciones','visitas','fotos','incidencias','bitacora'];
+let idb=null;const mem={};STORES.forEach(s=>mem[s]=new Map());
+const openDB=()=>new Promise(res=>{try{const r=indexedDB.open('obra-control',1);r.onupgradeneeded=()=>STORES.forEach(s=>r.result.objectStoreNames.contains(s)||r.result.createObjectStore(s,{keyPath:'id'}));r.onsuccess=()=>{idb=r.result;res()};r.onerror=()=>res()}catch(e){res()}});
+const tx=(s,m,f)=>new Promise((res,rej)=>{const t=idb.transaction(s,m);const st=t.objectStore(s);const out=f(st);t.oncomplete=()=>res(out&&out.result);t.onerror=()=>rej(t.error)});
+const db={
+  async all(s){if(!idb)return[...mem[s].values()];return tx(s,'readonly',st=>st.getAll())},
+  async get(s,id){if(!idb)return mem[s].get(id);return tx(s,'readonly',st=>st.get(id))},
+  async put(s,o){if(!idb){mem[s].set(o.id,o);return}await tx(s,'readwrite',st=>st.put(o))},
+  async clear(s){if(!idb){mem[s].clear();return}await tx(s,'readwrite',st=>st.clear())}
+};
+const log=(accion,tabla,id,detalle)=>db.put('bitacora',{id:uid(),en:now(),dispositivo:DEV,usuario:cfg().nombre||'',accion,tabla,registro:id,detalle:detalle||''});
+const nuevo=(o)=>({id:uid(),creado_en:now(),actualizado_en:now(),creado_por:cfg().nombre||'',dispositivo:DEV,anulado:false,version:1,...o});
+async function guardar(s,o,accion){o.actualizado_en=now();o.version=(o.version||0)+(accion=='crear'?0:1);await db.put(s,o);await log(accion||'editar',s,o.id)}
+async function anular(s,o,motivo){o.anulado=true;o.anulado_en=now();o.anulado_por=cfg().nombre||'';o.motivo_anulacion=motivo;await guardar(s,o,'anular')}
+
+const cfg=()=>LS.get('cfg',{nombre:'',cargo:'Supervisor',institucion:'MIDE / DIGE'});
+
+/* ---------- GPS ---------- */
+let lastFix=null;
+const gps=()=>lastFix&&Date.now()-lastFix.t<120000?Promise.resolve(lastFix.g):new Promise(res=>{if(!navigator.geolocation)return res(null);let done=false;const t=setTimeout(()=>{done=true;res(null)},7000);
+  try{navigator.geolocation.getCurrentPosition(p=>{if(done)return;clearTimeout(t);const g={lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),prec:Math.round(p.coords.accuracy)};lastFix={t:Date.now(),g};res(g)},()=>{if(!done){clearTimeout(t);res(null)}},{enableHighAccuracy:true,timeout:6500,maximumAge:60000})}catch(e){clearTimeout(t);res(null)}});
+const fGps=g=>g?`${g.lat}, ${g.lng} (±${g.prec} m)`:'sin GPS';
+
+/* ---------- estado y navegación ---------- */
+const S={stack:[{v:'inicio'}],proyecto:LS.get('proy',null)};
+const cur=()=>S.stack[S.stack.length-1];
+const go=(v,p={})=>{S.stack.push({v,...p});render();scrollTo(0,0)};
+const back=()=>{if(S.stack.length>1){S.stack.pop();render()}};
+const root=v=>{S.stack=[{v}];render();scrollTo(0,0)};
+$('#back').onclick=back;
+document.querySelectorAll('nav.bottom button').forEach(b=>b.onclick=()=>{const n=b.dataset.nav;if(n=='mas')return menuAgregar();root(n)});
+const setTitle=(t,s)=>{$('#ttl').innerHTML=esc(t)+(s?`<small>${esc(s)}</small>`:'');$('#back').classList.toggle('on',S.stack.length>1);
+  document.querySelectorAll('nav.bottom button').forEach(b=>b.classList.toggle('on',b.dataset.nav==S.stack[0].v))};
+
+/* ---------- indicador de señal ---------- */
+const net=()=>{const n=$('#net');const on=navigator.onLine;n.textContent=on?'En el equipo':'Sin señal';n.classList.toggle('off',!on)};
+addEventListener('online',net);addEventListener('offline',net);
+
+/* ---------- cálculos ---------- */
+function calcMed(m){const v=[m.largo,m.ancho,m.alto].filter(x=>x!==''&&x!=null&&!isNaN(+x)).map(Number);const veces=m.veces===''||m.veces==null?1:+m.veces;return r4(veces*(v.length?v.reduce((a,b)=>a*b,1):(+m.cantidad_directa||0)))}
+async function resumenProyecto(pid){
+  const parts=(await db.all('partidas')).filter(p=>p.proyecto_id==pid&&!p.anulado);
+  const meds=(await db.all('mediciones')).filter(m=>m.proyecto_id==pid&&!m.anulado);
+  let presup=0,ejec=0;const porP={};
+  for(const p of parts){const med=r4(meds.filter(m=>m.partida_id==p.id).reduce((a,m)=>a+m.cantidad,0));const pc=cents(p.precio);
+    const mp=Math.round(med*pc);porP[p.id]={med,monto:mp,pct:p.cantidad>0?med/p.cantidad*100:0};presup+=Math.round(p.cantidad*pc);ejec+=mp}
+  return{parts,meds,presup,ejec,pct:presup?ejec/presup*100:0,porP};
+}
+
+/* ---------- vistas ---------- */
+const V={};
+async function render(){const c=cur();try{await (V[c.v]||V.inicio)(c)}catch(e){console.error(e);$('#main').innerHTML=`<div class="card">Ocurrió un error: ${esc(e.message)}</div>`}}
+
+V.inicio=async()=>{
+  setTitle('Obra Control','Supervisión en campo');
+  const ps=(await db.all('proyectos')).filter(p=>!p.anulado).sort((a,b)=>b.actualizado_en.localeCompare(a.actualizado_en));
+  let h='';
+  if(!standalone())h+=installCard();
+  const rows=await Promise.all(ps.map(async p=>{const r=await resumenProyecto(p.id);return`<button class="item" data-p="${esc(p.id)}"><div class="sp"><div class="t">${esc(p.codigo)} · ${esc(p.nombre)}</div><div class="s">${esc(p.ubicacion||'')}</div><div class="bar" style="margin-top:6px"><i style="width:${Math.min(100,r.pct).toFixed(1)}%"></i></div><div class="s">${r.pct.toFixed(1)} % ejecutado · ${rd(r.ejec)} de ${rd(r.presup)}</div></div><span class="chev">›</span></button>`}));
+  h+=`<div class="row"><h2 style="font-size:26px;text-transform:uppercase">Proyectos</h2><span class="sp"></span><button class="btn pri" id="np">+ Proyecto</button></div>`;
+  h+=ps.length?`<div class="list">${rows.join('')}</div>`:`<div class="card empty">Todavía no hay proyectos.<br><br><button class="btn" id="demo">Cargar proyecto de ejemplo</button></div>`;
+  if(ps.some(p=>p.ejemplo))h+=`<p class="sample">El proyecto 00239 es de ejemplo; puedes anularlo desde su ficha cuando ya no lo necesites.</p>`;
+  $('#main').innerHTML=h;
+  document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{S.proyecto=b.dataset.p;LS.set('proy',S.proyecto);go('proyecto',{id:b.dataset.p,tab:'partidas'})});
+  $('#np').onclick=()=>formProyecto();
+  $('#demo')&&($('#demo').onclick=async()=>{await cargarEjemplo();render()});
+};
+
+V.proyecto=async c=>{
+  c.tab=c.tab||'partidas';
+  const p=await db.get('proyectos',c.id);if(!p)return back();
+  S.proyecto=p.id;LS.set('proy',p.id);
+  setTitle(p.codigo+' · '+p.nombre,p.ubicacion);
+  const r=await resumenProyecto(p.id);
+  const tabs=[['partidas','Partidas'],['visitas','Visitas'],['fotos','Fotos'],['incidencias','Incidencias'],['ficha','Ficha']];
+  let h=`<div class="kpis"><div><div class="lbl">Avance</div><div class="big">${r.pct.toFixed(1)}%</div></div><div><div class="lbl">Ejecutado</div><div style="font-weight:600">${rd(r.ejec)}</div></div><div><div class="lbl">Presupuesto</div><div style="font-weight:600">${rd(r.presup)}</div></div></div>`;
+  h+=`<div class="tabs">${tabs.map(([k,l])=>`<button data-tab="${k}" aria-pressed="${c.tab==k}">${l}</button>`).join('')}</div><div id="tab"></div>`;
+  $('#main').innerHTML=h;
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{c.tab=b.dataset.tab;render()});
+  await T[c.tab](p,r);
+};
+const T={};
+T.partidas=async(p,r)=>{
+  const h=r.parts.sort((a,b)=>a.codigo.localeCompare(b.codigo,'es',{numeric:true})).map(x=>{const e=r.porP[x.id];return`<button class="item" data-pa="${esc(x.id)}"><div class="sp"><div class="t"><span class="mono">${esc(x.codigo)}</span> ${esc(x.descripcion)}</div><div class="s">${qty(e.med)} de ${qty(x.cantidad)} ${esc(x.unidad)} · ${rd(e.monto)}</div><div class="bar" style="margin-top:6px"><i class="${e.pct>100?'over':''}" style="width:${Math.min(100,e.pct).toFixed(1)}%"></i></div></div><span class="pill ${e.pct>100?'bad':''}">${e.pct.toFixed(0)}%</span></button>`}).join('');
+  $('#tab').innerHTML=`${h?`<div class="list">${h}</div>`:'<div class="card empty">Sin partidas. Agrega las del presupuesto.</div>'}<button class="btn block" id="npa" style="margin-top:12px">+ Partida</button>`;
+  document.querySelectorAll('[data-pa]').forEach(b=>b.onclick=()=>go('partida',{id:b.dataset.pa}));
+  $('#npa').onclick=()=>formPartida(p.id);
+};
+T.visitas=async p=>{
+  const vs=(await db.all('visitas')).filter(v=>v.proyecto_id==p.id).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+  $('#tab').innerHTML=`<button class="btn hv field block" id="nv">Nueva visita</button>${vs.length?`<div class="list" style="margin-top:12px">${vs.map(v=>`<button class="item" data-v="${esc(v.id)}"><div class="sp"><div class="t">Visita ${fFecha(v.fecha)}</div><div class="s">${esc(v.clima||'')} · ${esc(v.personal||0)} personas en obra</div></div>${v.anulado?'<span class="pill x">Anulada</span>':v.firma_sup?'<span class="pill ok">Firmada</span>':'<span class="pill">Borrador</span>'}<span class="chev">›</span></button>`).join('')}</div>`:'<div class="card empty" style="margin-top:12px">Sin visitas registradas.</div>'}`;
+  $('#nv').onclick=()=>formVisita(p.id);
+  document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>go('visita',{id:b.dataset.v}));
+};
+T.fotos=async p=>{
+  const fs=(await db.all('fotos')).filter(f=>f.proyecto_id==p.id&&!f.anulado).sort((a,b)=>b.creado_en.localeCompare(a.creado_en));
+  $('#tab').innerHTML=`<div class="actions"><button class="btn hv field" id="tf">Tomar foto</button><button class="btn field" id="gf">Desde galería</button></div><div style="margin-top:12px">${gridFotos(fs)}</div>`;
+  $('#tf').onclick=()=>pedirFoto({proyecto_id:p.id},'cam');$('#gf').onclick=()=>pedirFoto({proyecto_id:p.id},'gal');bindFotos();
+};
+T.incidencias=async p=>{
+  const is=(await db.all('incidencias')).filter(i=>i.proyecto_id==p.id);
+  $('#tab').innerHTML=`<button class="btn block" id="ni">+ Incidencia</button><div style="margin-top:12px">${listaInc(is)}</div>`;
+  $('#ni').onclick=()=>formIncidencia(p.id);bindInc();
+};
+T.ficha=async p=>{
+  const d=[['Código',p.codigo],['Nombre',p.nombre],['Ubicación',p.ubicacion],['Contratista',p.contratista],['Contrato',p.contrato],['Inicio',fFecha(p.inicio)],['Creado',fHora(p.creado_en)]];
+  $('#tab').innerHTML=`<div class="card"><table>${d.map(([k,v])=>`<tr><th>${k}</th><td>${esc(v||'—')}</td></tr>`).join('')}</table></div><div class="actions" style="margin-top:12px"><button class="btn" id="ep">Editar</button><button class="btn dan" id="ap">Anular proyecto</button></div>`;
+  $('#ep').onclick=()=>formProyecto(p);
+  $('#ap').onclick=()=>pedirMotivo('Anular proyecto',async m=>{await anular('proyectos',p,m);toast('Proyecto anulado');root('inicio')});
+};
+
+V.partida=async c=>{
+  const pa=await db.get('partidas',c.id);if(!pa)return back();
+  const meds=(await db.all('mediciones')).filter(m=>m.partida_id==pa.id).sort((a,b)=>b.creado_en.localeCompare(a.creado_en));
+  const vivas=meds.filter(m=>!m.anulado);const med=r4(vivas.reduce((a,m)=>a+m.cantidad,0));const pct=pa.cantidad?med/pa.cantidad*100:0;const pc=cents(pa.precio);
+  setTitle(pa.codigo+' '+pa.descripcion,`${qty(pa.cantidad)} ${pa.unidad} · ${rd(pc)}/${pa.unidad}`);
+  const st={borrador:['Borrador',''],validada:['Validada','ok']};
+  $('#main').innerHTML=`<div class="kpis"><div><div class="lbl">Medido</div><div class="big">${qty(med)}</div><div class="lbl">${esc(pa.unidad)}</div></div><div><div class="lbl">Avance</div><div class="big" style="color:${pct>100?'var(--bad)':'inherit'}">${pct.toFixed(1)}%</div></div><div><div class="lbl">Monto</div><div style="font-weight:600">${rd(Math.round(med*pc))}</div></div></div>
+  ${pct>100?'<div class="card" style="border-color:var(--bad)"><b>Sobrepasa lo presupuestado.</b> Revisa si corresponde una orden de cambio.</div>':''}
+  <button class="btn hv field block" id="nm">Nueva medición</button>
+  ${meds.length?`<div class="card" style="overflow-x:auto"><table><thead><tr><th>Fecha / eje</th><th class="n">Cálculo</th><th class="n">Cant.</th></tr></thead><tbody>${meds.map(m=>`<tr data-m="${esc(m.id)}" style="${m.anulado?'opacity:.5;text-decoration:line-through':''}"><td>${fHora(m.creado_en)}<br><span class="muted">${esc(m.eje||'')}</span></td><td class="n">${esc(formula(m))}</td><td class="n">${qty(m.cantidad)}<br><span class="pill ${m.anulado?'x':st[m.estado][1]}">${m.anulado?'Anulada':st[m.estado][0]}</span></td></tr>`).join('')}</tbody></table><p class="sample">Toca una medición para validarla o anularla.</p></div>`:'<div class="card empty">Sin mediciones todavía.</div>'}
+  <div class="actions"><button class="btn" id="fp">Foto de esta partida</button><button class="btn" id="ep">Editar partida</button></div>`;
+  $('#nm').onclick=()=>formMedicion(pa);
+  $('#fp').onclick=()=>pedirFoto({proyecto_id:pa.proyecto_id,partida_id:pa.id},'cam');
+  $('#ep').onclick=()=>formPartida(pa.proyecto_id,pa);
+  document.querySelectorAll('[data-m]').forEach(tr=>tr.onclick=async()=>{const m=await db.get('mediciones',tr.dataset.m);if(m.anulado)return;
+    sheet(`<h2>Medición</h2><div class="calc">${esc(formula(m))} = ${qty(m.cantidad)} ${esc(pa.unidad)}</div><p class="muted">${esc(m.eje||'')} ${esc(m.nota||'')}<br>${fGps(m.gps)} · ${fHora(m.creado_en)}</p>
+    <div class="actions">${m.estado=='borrador'?'<button class="btn pri" value="val">Validar</button>':''}<button class="btn dan" value="anu">Anular</button><button class="btn" value="">Cerrar</button></div>`,async v=>{
+      if(v=='val'){m.estado='validada';await guardar('mediciones',m,'validar');toast('Medición validada; ya no se puede editar');render()}
+      if(v=='anu')pedirMotivo('Anular medición',async mo=>{await anular('mediciones',m,mo);render()});
+    })});
+};
+const formula=m=>{const v=[m.largo,m.ancho,m.alto].filter(x=>x!==''&&x!=null);const veces=m.veces===''||m.veces==null?1:+m.veces;return(veces!=1?qty(veces)+' × ':'')+(v.length?v.map(qty).join(' × '):qty(m.cantidad_directa))};
+
+V.visita=async c=>{
+  const v=await db.get('visitas',c.id);if(!v)return back();const p=await db.get('proyectos',v.proyecto_id);
+  const fs=(await db.all('fotos')).filter(f=>f.visita_id==v.id&&!f.anulado);
+  setTitle('Visita '+fFecha(v.fecha),p?p.codigo+' · '+p.nombre:'');
+  const d=[['Hora de llegada',v.hora],['Clima',v.clima],['Personal en obra',v.personal],['Equipos',v.equipos],['Actividades observadas',v.actividades],['Acuerdos',v.acuerdos],['Observaciones',v.observaciones],['Residente / contratista',v.residente],['GPS',fGps(v.gps)]];
+  $('#main').innerHTML=`${v.anulado?`<div class="card" style="border-color:var(--bad)">Anulada: ${esc(v.motivo_anulacion)}</div>`:''}<div class="card"><table>${d.map(([k,x])=>`<tr><th>${k}</th><td style="white-space:pre-wrap">${esc(x||'—')}</td></tr>`).join('')}</table></div>
+  <div class="card"><h3>Fotos de la visita</h3><div style="margin-top:8px">${gridFotos(fs)}</div><div class="actions" style="margin-top:10px"><button class="btn hv" id="tf">Tomar foto</button><button class="btn" id="gf">Galería</button></div></div>
+  <div class="card"><h3>Firmas</h3><div class="two" style="margin-top:8px"><div>${v.firma_sup?`<img src="${v.firma_sup}" alt="Firma supervisor" style="width:100%;background:#fff;border-radius:6px">`:'<div class="empty">Sin firma</div>'}<div class="lbl">Supervisor: ${esc(v.supervisor||'')}</div></div><div>${v.firma_res?`<img src="${v.firma_res}" alt="Firma residente" style="width:100%;background:#fff;border-radius:6px">`:'<div class="empty">Sin firma</div>'}<div class="lbl">Residente: ${esc(v.residente||'')}</div></div></div></div>
+  <div class="actions"><button class="btn pri" id="inf">Ver informe / PDF</button>${v.firma_sup||v.anulado?'':'<button class="btn" id="ed">Editar y firmar</button>'}${v.anulado?'':'<button class="btn dan" id="an">Anular</button>'}</div>`;
+  $('#tf')&&($('#tf').onclick=()=>pedirFoto({proyecto_id:v.proyecto_id,visita_id:v.id},'cam'));
+  $('#gf')&&($('#gf').onclick=()=>pedirFoto({proyecto_id:v.proyecto_id,visita_id:v.id},'gal'));
+  $('#ed')&&($('#ed').onclick=()=>formVisita(v.proyecto_id,v));
+  $('#an')&&($('#an').onclick=()=>pedirMotivo('Anular visita',async m=>{await anular('visitas',v,m);render()}));
+  $('#inf').onclick=()=>informeVisita(v,p,fs);
+  bindFotos();
+};
+
+V.fotos=async()=>{
+  setTitle('Fotos','Todas las obras');
+  const fs=(await db.all('fotos')).filter(f=>!f.anulado).sort((a,b)=>b.creado_en.localeCompare(a.creado_en));
+  $('#main').innerHTML=`${S.proyecto?'<button class="btn hv field block" id="tf">Tomar foto</button>':''}${gridFotos(fs)}`;
+  $('#tf')&&($('#tf').onclick=()=>pedirFoto({proyecto_id:S.proyecto},'cam'));bindFotos();
+};
+V.incidencias=async()=>{
+  setTitle('Incidencias','Todas las obras');
+  const is=await db.all('incidencias');
+  $('#main').innerHTML=`${S.proyecto?'<button class="btn block" id="ni">+ Incidencia</button>':''}${listaInc(is)}`;
+  $('#ni')&&($('#ni').onclick=()=>formIncidencia(S.proyecto));bindInc();
+};
+V.ajustes=async()=>{
+  setTitle('Ajustes','Datos del supervisor y respaldo');
+  const c=cfg();let est='';try{const e=await navigator.storage.estimate();est=`${(e.usage/1048576).toFixed(1)} MB usados`}catch(e){}
+  let per='';try{per=await navigator.storage.persisted()?'protegido':'no protegido'}catch(e){}
+  $('#main').innerHTML=`<div class="card sheet" style="padding:14px"><h2 style="font-size:22px">Supervisor</h2>
+  <div class="f"><label for="cn">Nombre</label><input id="cn" value="${esc(c.nombre)}" autocomplete="name"></div>
+  <div class="two"><div class="f"><label for="cc">Cargo</label><input id="cc" value="${esc(c.cargo)}"></div><div class="f"><label for="ci">Institución</label><input id="ci" value="${esc(c.institucion)}"></div></div>
+  <button class="btn pri" id="gs">Guardar</button></div>
+  <div class="card"><h2 style="font-size:22px">Respaldo</h2><p class="muted" style="margin:6px 0 12px">Los datos viven solo en este teléfono. Haz un respaldo seguido y guárdalo en Archivos, iCloud o envíalo por WhatsApp o correo. ${esc(est)}${per?' · almacenamiento '+per:''}.</p>
+  <div class="actions"><button class="btn pri" id="ex">Exportar respaldo</button><button class="btn" id="im">Importar respaldo</button></div></div>
+  <div class="card"><h2 style="font-size:22px">Bitácora</h2><p class="muted" style="margin:6px 0 10px">Cada cambio queda registrado con fecha, usuario y equipo (${esc(DEV)}).</p><button class="btn" id="bi">Ver bitácora</button></div>
+  ${standalone()?'':installCard()}
+  <p class="sample">OBRA CONTROL – Campo · versión 1 de prueba · ${navigator.onLine?'con señal':'sin señal'}</p>`;
+  $('#gs').onclick=()=>{LS.set('cfg',{nombre:$('#cn').value.trim(),cargo:$('#cc').value.trim(),institucion:$('#ci').value.trim()});toast('Guardado')};
+  $('#ex').onclick=exportar;$('#im').onclick=()=>$('#imp').click();
+  $('#bi').onclick=()=>go('bitacora');
+};
+V.bitacora=async()=>{
+  setTitle('Bitácora','Solo lectura');
+  const b=(await db.all('bitacora')).sort((a,b)=>b.en.localeCompare(a.en)).slice(0,300);
+  $('#main').innerHTML=b.length?`<div class="card" style="overflow-x:auto"><table><thead><tr><th>Cuándo</th><th>Acción</th><th>Tabla</th><th>Quién</th></tr></thead><tbody>${b.map(x=>`<tr><td>${fHora(x.en)}</td><td>${esc(x.accion)}${x.detalle?'<br><span class="muted">'+esc(x.detalle)+'</span>':''}</td><td>${esc(x.tabla)}</td><td>${esc(x.usuario||'—')}</td></tr>`).join('')}</tbody></table></div>`:'<div class="card empty">Sin registros.</div>';
+};
+
+/* ---------- fotos ---------- */
+const urls=new Map();
+const furl=f=>{if(!f.blob)return f.data||'';if(!urls.has(f.id))urls.set(f.id,URL.createObjectURL(f.blob));return urls.get(f.id)};
+let fotoCache=[];
+function gridFotos(fs){fotoCache=fs;return fs.length?`<div class="grid-ph">${fs.map(f=>`<button data-f="${esc(f.id)}" aria-label="${esc(f.nota||'Foto')}"><img src="${furl(f)}" alt="" loading="lazy"></button>`).join('')}</div>`:'<div class="card empty">Sin fotos.</div>'}
+function bindFotos(){document.querySelectorAll('[data-f]').forEach(b=>b.onclick=async()=>{const f=await db.get('fotos',b.dataset.f);
+  sheet(`<div class="viewer"><img src="${furl(f)}" alt=""></div><p>${esc(f.nota||'Sin descripción')}</p><p class="muted">${fHora(f.tomada_en||f.creado_en)} · ${fGps(f.gps)}</p><div class="actions"><button class="btn" value="nota">Editar descripción</button><button class="btn dan" value="anu">Anular</button><button class="btn" value="">Cerrar</button></div>`,v=>{
+    if(v=='nota')form('Descripción de la foto',[{k:'nota',l:'Descripción',t:'textarea'}],f,async o=>{f.nota=o.nota;await guardar('fotos',f);render()});
+    if(v=='anu')pedirMotivo('Anular foto',async m=>{await anular('fotos',f,m);render()});
+  })})}
+let fotoCtx=null;
+function pedirFoto(ctx,src){if(!ctx.proyecto_id)return toast('Primero abre un proyecto');fotoCtx=ctx;const i=$('#'+src);i.value='';i.click()}
+async function procesarFotos(files){
+  if(!files.length||!fotoCtx)return;toast('Procesando foto…');
+  const g=await gps();const p=await db.get('proyectos',fotoCtx.proyecto_id);let last=null;
+  for(const file of files){
+    try{
+      const img=await loadImg(file);const max=1600;const k=Math.min(1,max/Math.max(img.width,img.height));const w=Math.round(img.width*k),h=Math.round(img.height*k);
+      const cv=document.createElement('canvas');cv.width=w;cv.height=h;const x=cv.getContext('2d');x.drawImage(img,0,0,w,h);
+      const fs=Math.max(14,Math.round(w/45));const lines=[`${p?p.codigo+' · '+p.nombre:''}`,`${new Date().toLocaleString('es-DO')} · ${g?g.lat+', '+g.lng+' ±'+g.prec+'m':'sin GPS'}`];
+      const bh=fs*1.5*lines.length+fs*.6;x.fillStyle='rgba(0,0,0,.55)';x.fillRect(0,h-bh,w,bh);x.fillStyle='#fff';x.font=`600 ${fs}px system-ui,sans-serif`;
+      lines.forEach((l,i)=>x.fillText(l.slice(0,90),fs*.6,h-bh+fs*1.35*(i+1)));
+      x.fillStyle='#E8A317';x.fillRect(0,h-bh,Math.max(6,fs*.3),bh);
+      const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.82));
+      last=nuevo({...fotoCtx,blob,gps:g,tomada_en:now(),nota:'',tam:blob.size});await guardar('fotos',last,'crear');
+    }catch(e){console.error(e);toast('No se pudo leer una foto')}
+  }
+  toast(files.length>1?`${files.length} fotos guardadas`:'Foto guardada');await render();
+  if(last&&files.length==1)form('Describe la foto',[{k:'nota',l:'Descripción (opcional)',t:'textarea',ph:'Ej.: vaciado de columna C-4, eje B'}],{},async o=>{if(o.nota){last.nota=o.nota;await guardar('fotos',last);render()}});
+}
+const loadImg=f=>new Promise((res,rej)=>{const u=URL.createObjectURL(f);const i=new Image();i.onload=()=>{URL.revokeObjectURL(u);res(i)};i.onerror=rej;i.src=u});
+$('#cam').onchange=e=>procesarFotos([...e.target.files]);$('#gal').onchange=e=>procesarFotos([...e.target.files]);
+
+/* ---------- incidencias ---------- */
+const GRAV={Baja:'',Media:'warn',Alta:'bad',Crítica:'crit'};
+function listaInc(is){is=is.filter(i=>!i.anulado).sort((a,b)=>(a.estado=='Cerrada')-(b.estado=='Cerrada')||b.creado_en.localeCompare(a.creado_en));
+  return is.length?`<div class="list">${is.map(i=>`<button class="item" data-i="${esc(i.id)}"><div class="sp"><div class="t">${esc(i.titulo)}</div><div class="s">${esc(i.estado)} · ${fFecha(i.creado_en)}</div></div><span class="pill ${GRAV[i.gravedad]||''}">${esc(i.gravedad)}</span></button>`).join('')}</div>`:'<div class="card empty">Sin incidencias abiertas.</div>'}
+function bindInc(){document.querySelectorAll('[data-i]').forEach(b=>b.onclick=async()=>{const i=await db.get('incidencias',b.dataset.i);const fs=(await db.all('fotos')).filter(f=>f.incidencia_id==i.id&&!f.anulado);
+  const sig={Abierta:'En proceso','En proceso':'Cerrada'}[i.estado];
+  sheet(`<h2>${esc(i.titulo)}</h2><div class="row"><span class="pill ${GRAV[i.gravedad]}">${esc(i.gravedad)}</span><span class="pill">${esc(i.estado)}</span></div><p style="white-space:pre-wrap">${esc(i.descripcion||'')}</p><p class="muted">${fHora(i.creado_en)} · ${fGps(i.gps)}</p>${gridFotos(fs)}
+  <div class="actions"><button class="btn hv" data-cam="cam">Tomar foto</button><button class="btn" data-cam="gal">Galería</button>${sig?`<button class="btn pri" value="sig">Pasar a ${sig}</button>`:''}<button class="btn dan" value="anu">Anular</button><button class="btn" value="">Cerrar</button></div>`,async v=>{
+    if(v=='sig'){if(sig=='Cerrada'&&!fs.length)return toast('Para cerrarla, agrega primero una foto de evidencia');i.estado=sig;await guardar('incidencias',i,'estado: '+sig);render()}
+    if(v=='anu')pedirMotivo('Anular incidencia',async m=>{await anular('incidencias',i,m);render()});
+  },null,{proyecto_id:i.proyecto_id,incidencia_id:i.id})})}
+
+/* ---------- hojas y formularios ---------- */
+const dlg=$('#dlg');
+function sheet(html,onClose,onOpen,camCtx){const f=$('#sheet');f.oninput=null;f.innerHTML=html;f.querySelectorAll('[data-cam]').forEach(b=>b.onclick=e=>{e.preventDefault();dlg.onclose=null;dlg.close();pedirFoto(camCtx,b.dataset.cam)});dlg.onclose=()=>{const v=dlg.returnValue;dlg.returnValue='';onClose&&onClose(v)};dlg.showModal();onOpen&&onOpen(f);if(!matchMedia('(pointer:coarse)').matches){const first=f.querySelector('input,select,textarea');first&&setTimeout(()=>first.focus({preventScroll:true}),50)}}
+function campo(x,v){const id='f_'+x.k,val=v[x.k]??x.d??'';
+  if(x.t=='select')return`<div class="f"><label for="${id}">${x.l}</label><select id="${id}" name="${x.k}">${x.o.map(o=>`<option ${o==val?'selected':''}>${esc(o)}</option>`).join('')}</select></div>`;
+  if(x.t=='textarea')return`<div class="f"><label for="${id}">${x.l}</label><textarea id="${id}" name="${x.k}" placeholder="${esc(x.ph||'')}">${esc(val)}</textarea></div>`;
+  if(x.t=='sig')return`<div class="f"><label>${x.l}</label><canvas class="sig" data-sig="${x.k}"></canvas><button type="button" class="btn" data-clr="${x.k}">Borrar firma</button></div>`;
+  return`<div class="f"><label for="${id}">${x.l}</label><input id="${id}" name="${x.k}" type="${x.t=='number'?'text':(x.t||'text')}" ${x.t=='number'?'inputmode="decimal" autocomplete="off"':''} value="${esc(val)}" placeholder="${esc(x.ph||'')}" ${x.r?'required':''}></div>`}
+function form(titulo,campos,vals,onSave,extra=''){
+  const groups=[];for(let i=0;i<campos.length;i++){const a=campos[i];if(a.half&&campos[i+1]&&campos[i+1].half){groups.push(`<div class="two">${campo(a,vals)}${campo(campos[i+1],vals)}</div>`);i++}else groups.push(campo(a,vals))}
+  sheet(`<h2>${esc(titulo)}</h2>${groups.join('')}${extra}<div class="actions"><button class="btn" value="" formnovalidate>Cancelar</button><button class="btn pri" value="ok">Guardar</button></div>`,async v=>{
+    if(v!='ok')return;const f=$('#sheet');const o={};campos.forEach(c=>{if(c.t=='sig'){const cv=f.querySelector(`[data-sig="${c.k}"]`);o[c.k]=cv._ink?cv.toDataURL('image/png'):(vals[c.k]||'')}else{const e=f.elements[c.k];o[c.k]=c.t=='number'?num(e.value):e.value.trim()}});
+    await onSave(o)},f=>{f.querySelectorAll('[data-sig]').forEach(firma);f.querySelectorAll('[data-clr]').forEach(b=>b.onclick=()=>{const cv=f.querySelector(`[data-sig="${b.dataset.clr}"]`);cv.getContext('2d').clearRect(0,0,cv.width,cv.height);cv._ink=false});f._onopen&&f._onopen(f)})}
+function firma(cv){const r=cv.getBoundingClientRect();const k=devicePixelRatio||1;cv.width=r.width*k;cv.height=r.height*k;const x=cv.getContext('2d');x.scale(k,k);x.lineWidth=2.2;x.lineCap='round';x.strokeStyle='#111';let d=false;
+  const pt=e=>{const b=cv.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
+  cv.onpointerdown=e=>{d=true;cv.setPointerCapture(e.pointerId);x.beginPath();x.moveTo(...pt(e))};cv.onpointermove=e=>{if(!d)return;x.lineTo(...pt(e));x.stroke();cv._ink=true};cv.onpointerup=cv.onpointercancel=()=>d=false}
+function pedirMotivo(t,fn){form(t,[{k:'m',l:'Motivo (queda en la bitácora)',t:'textarea',r:1}],{},o=>{if(!o.m)return toast('Escribe el motivo');fn(o.m)},'<p class="muted">Nada se borra: el registro queda marcado como anulado.</p>')}
+
+function formProyecto(p){form(p?'Editar proyecto':'Nuevo proyecto',[{k:'codigo',l:'Código',r:1,half:1,ph:'00240'},{k:'inicio',l:'Inicio',t:'date',half:1,d:hoy()},{k:'nombre',l:'Nombre de la obra',r:1},{k:'ubicacion',l:'Ubicación',ph:'Provincia, municipio'},{k:'contratista',l:'Contratista'},{k:'contrato',l:'No. de contrato'}],p||{},async o=>{
+  if(!o.codigo||!o.nombre)return toast('Código y nombre son obligatorios');
+  if(p){Object.assign(p,o);await guardar('proyectos',p)}else{const n=nuevo(o);n.gps=await gps();await guardar('proyectos',n,'crear');S.proyecto=n.id}render()})}
+const UNID=['m³','m²','ml','kg','qq','ud','gl','p²'];
+function formPartida(pid,pa){form(pa?'Editar partida':'Nueva partida',[{k:'codigo',l:'Código',r:1,half:1,ph:'3.2'},{k:'unidad',l:'Unidad',t:'select',o:UNID,half:1,d:'m³'},{k:'descripcion',l:'Descripción',r:1,ph:'Hormigón en columnas 210 kg/cm²'},{k:'cantidad',l:'Cantidad presupuestada',t:'number',half:1},{k:'precio',l:'Precio unitario RD$',t:'number',half:1}],pa||{},async o=>{
+  if(!o.codigo||!o.descripcion)return toast('Código y descripción son obligatorios');o.cantidad=r4(o.cantidad);o.precio=cents(o.precio)/100;
+  if(pa){const antes=`${pa.cantidad} ${pa.unidad} a ${pa.precio}`;Object.assign(pa,o);await guardar('partidas',pa);if(antes!=`${pa.cantidad} ${pa.unidad} a ${pa.precio}`)await log('cambio de cantidad/precio','partidas',pa.id,`antes: ${antes}`)}else await guardar('partidas',nuevo({...o,proyecto_id:pid}),'crear');render()})}
+function formMedicion(pa){
+  form('Medición · '+pa.codigo,[{k:'eje',l:'Eje / ubicación',ph:'Eje B, entre 2 y 3'},{k:'veces',l:'Veces',t:'number',half:1,d:1},{k:'largo',l:'Largo (m)',t:'number',half:1},{k:'ancho',l:'Ancho (m)',t:'number',half:1},{k:'alto',l:'Alto / espesor (m)',t:'number',half:1},{k:'cantidad_directa',l:`Cantidad directa (${pa.unidad}) si no usas dimensiones`,t:'number'},{k:'nota',l:'Nota',t:'textarea'}],{},async o=>{
+    const m=nuevo({...o,proyecto_id:pa.proyecto_id,partida_id:pa.id,estado:'borrador'});m.cantidad=calcMed(m);if(!m.cantidad)return toast('La cantidad es cero; revisa las medidas');
+    m.gps=await gps();await guardar('mediciones',m,'crear');toast(`Guardado: ${qty(m.cantidad)} ${pa.unidad}`);render()},
+    `<div class="calc" id="cl">= 0 ${esc(pa.unidad)}</div>`);
+  const f=$('#sheet');const up=()=>{const m={};['veces','largo','ancho','alto','cantidad_directa'].forEach(k=>m[k]=num(f.elements[k].value));$('#cl').textContent=`${formula(m)} = ${qty(calcMed(m))} ${pa.unidad}`};f.oninput=up;up()}
+function formVisita(pid,v){const c=cfg();
+  form(v?'Visita · firmar':'Reporte de visita',[{k:'fecha',l:'Fecha',t:'date',half:1,d:hoy()},{k:'hora',l:'Hora de llegada',t:'time',half:1,d:new Date().toTimeString().slice(0,5)},{k:'clima',l:'Clima',t:'select',o:['Soleado','Nublado','Lluvia ligera','Lluvia fuerte'],half:1},{k:'personal',l:'Personal en obra',t:'number',half:1},{k:'equipos',l:'Equipos en obra'},{k:'actividades',l:'Actividades observadas',t:'textarea'},{k:'acuerdos',l:'Acuerdos con el contratista',t:'textarea'},{k:'observaciones',l:'Observaciones',t:'textarea'},{k:'supervisor',l:'Supervisor',d:c.nombre,half:1},{k:'residente',l:'Residente / contratista',half:1},{k:'firma_sup',l:'Firma del supervisor',t:'sig'},{k:'firma_res',l:'Firma del residente',t:'sig'}],v||{},async o=>{
+    if(v){Object.assign(v,o);await guardar('visitas',v,o.firma_sup?'firmar':'editar');render()}else{const n=nuevo({...o,proyecto_id:pid});n.gps=await gps();await guardar('visitas',n,'crear');go('visita',{id:n.id})}})}
+function formIncidencia(pid){form('Nueva incidencia',[{k:'titulo',l:'Qué pasa',r:1,ph:'Acero expuesto en losa'},{k:'gravedad',l:'Gravedad',t:'select',o:Object.keys(GRAV),d:'Media'},{k:'descripcion',l:'Detalle y acción requerida',t:'textarea'}],{},async o=>{
+  if(!o.titulo)return toast('Describe la incidencia');const n=nuevo({...o,proyecto_id:pid,estado:'Abierta'});n.gps=await gps();await guardar('incidencias',n,'crear');toast('Incidencia registrada. Ábrela para agregar la foto de evidencia');render()})}
+
+function menuAgregar(){
+  if(!S.proyecto)return toast('Abre o crea un proyecto primero');
+  sheet(`<h2>Agregar</h2><button class="btn hv field" data-cam="cam">Tomar foto</button><button class="btn field" value="vis">Reporte de visita</button><button class="btn field" value="med">Medición</button><button class="btn field" value="inc">Incidencia</button><button class="btn" value="">Cancelar</button>`,async v=>{
+    const pid=S.proyecto;if(!v)return;
+    if(v=='vis')formVisita(pid);
+    if(v=='inc')formIncidencia(pid);
+    if(v=='med'){const ps=(await db.all('partidas')).filter(p=>p.proyecto_id==pid&&!p.anulado).sort((a,b)=>a.codigo.localeCompare(b.codigo,'es',{numeric:true}));
+      if(!ps.length)return toast('Este proyecto no tiene partidas');
+      sheet(`<h2>¿Qué partida?</h2><div class="list">${ps.map(p=>`<button class="item" value="${esc(p.id)}"><div class="sp"><div class="t"><span class="mono">${esc(p.codigo)}</span> ${esc(p.descripcion)}</div></div></button>`).join('')}</div><button class="btn" value="">Cancelar</button>`,id=>{const pa=ps.find(p=>p.id==id);pa&&formMedicion(pa)})}
+  },null,{proyecto_id:S.proyecto});
+}
+
+/* ---------- informe imprimible ---------- */
+async function informeVisita(v,p,fs){const c=cfg();
+  $('#report').innerHTML=`<div style="display:flex;justify-content:space-between"><div><b>${esc(c.institucion)}</b><br>Supervisión de obras</div><div style="text-align:right">Informe de visita<br>${fFecha(v.fecha)}</div></div>
+  <h1>Informe de visita de supervisión</h1><p><b>${esc(p?.codigo)} · ${esc(p?.nombre)}</b><br>${esc(p?.ubicacion||'')} · Contratista: ${esc(p?.contratista||'—')}</p>
+  <table><tr><th>Hora</th><td>${esc(v.hora)}</td><th>Clima</th><td>${esc(v.clima)}</td><th>Personal</th><td>${esc(v.personal)}</td></tr></table>
+  ${[['Equipos',v.equipos],['Actividades observadas',v.actividades],['Acuerdos',v.acuerdos],['Observaciones',v.observaciones]].map(([k,x])=>`<h2>${k}</h2><p style="white-space:pre-wrap">${esc(x||'—')}</p>`).join('')}
+  ${fs.length?`<h2>Registro fotográfico</h2><div class="ph">${fs.map((f,i)=>`<figure><img src="${furl(f)}"><figcaption>Foto ${i+1}. ${esc(f.nota||'')}</figcaption></figure>`).join('')}</div>`:''}
+  <div class="sigs"><div>${v.firma_sup?`<img src="${v.firma_sup}">`:''}<hr>${esc(v.supervisor||'')}<br>${esc(c.cargo)}</div><div>${v.firma_res?`<img src="${v.firma_res}">`:''}<hr>${esc(v.residente||'')}<br>Residente / contratista</div></div>
+  <p style="font-size:8pt;margin-top:16pt">Generado con OBRA CONTROL – Campo · ${new Date().toLocaleString('es-DO')} · GPS ${fGps(v.gps)}</p>`;
+  try{window.print()}catch(e){toast('Este navegador no permite imprimir desde aquí')}
+}
+
+/* ---------- respaldo ---------- */
+const b64=blob=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(blob)});
+async function exportar(){toast('Preparando respaldo…');const out={app:'obra-control',version:1,exportado:now(),dispositivo:DEV,cfg:cfg()};
+  for(const s of STORES){const rows=await db.all(s);out[s]=s=='fotos'?await Promise.all(rows.map(async f=>{const{blob,...r}=f;return{...r,data:blob?await b64(blob):f.data}})):rows}
+  const name=`obra-control-respaldo-${hoy()}.json`;const file=new File([JSON.stringify(out)],name,{type:'application/json'});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Respaldo OBRA CONTROL'});return}}catch(e){if(e.name=='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove();toast('Respaldo descargado')}
+$('#imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(d.app!='obra-control')throw new Error('archivo no reconocido');
+  let n=0;for(const s of STORES)for(const r of d[s]||[]){const ex=await db.get(s,r.id);if(ex&&(ex.version||0)>=(r.version||0))continue;
+    if(s=='fotos'&&r.data){r.blob=await (await fetch(r.data)).blob();delete r.data}await db.put(s,r);n++}
+  toast(`Importados ${n} registros`);root('inicio')}catch(err){toast('No se pudo importar: '+err.message)}};
+
+/* ---------- instalación ---------- */
+function standalone(){return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}
+function installCard(){const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+  return`<div class="card install"><h3>Instálala en tu ${ios?'iPhone':'teléfono'}</h3><p class="muted" style="margin-top:6px">${ios?'En Safari toca <b>Compartir</b> <svg class="ios-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v8h14v-8"/></svg>, luego <b>Añadir a pantalla de inicio</b> y <b>Añadir</b>. Después ábrela desde su icono; funciona sin señal.':'Abre el menú del navegador y elige <b>Instalar app</b> o <b>Añadir a pantalla de inicio</b>.'}</p></div>`}
+
+/* ---------- datos de ejemplo ---------- */
+async function cargarEjemplo(){
+  const p=nuevo({codigo:'00239',nombre:'Aulas Escuela Básica Los Pinos',ubicacion:'Santo Domingo Este (ejemplo)',contratista:'Constructora de ejemplo SRL',contrato:'MIDE-00239',inicio:hoy(),ejemplo:true});await guardar('proyectos',p,'crear');
+  const P=[['1.1','Replanteo y nivelación','m²',420,45],['2.1','Excavación de zapatas','m³',86.4,650],['2.2','Relleno compactado','m³',60,780],['3.1','Hormigón zapatas 210 kg/cm²','m³',38.2,14200],['3.2','Hormigón columnas 210 kg/cm²','m³',12.6,16850],['3.3','Acero de refuerzo grado 60','qq',145,4150],['4.1','Muros de bloques de 6"','m²',510,1250],['5.1','Losa de techo e=0.12 m','m²',420,3900],['6.1','Pañete interior y exterior','m²',1680,320],['7.1','Pintura acrílica','m²',1680,210]];
+  const ids={};for(const[codigo,descripcion,unidad,cantidad,precio]of P){const x=nuevo({proyecto_id:p.id,codigo,descripcion,unidad,cantidad,precio});ids[codigo]=x;await guardar('partidas',x,'crear')}
+  const M=[['1.1','Toda el área',1,30,14,''],['2.1','Zapatas Z-1 (12 u)',12,1.5,1.5,1.2],['2.1','Zapatas Z-2 (8 u)',8,1.8,1.8,1.2],['3.1','Zapatas Z-1',12,1.5,1.5,.4],['3.2','Columnas C-1 eje A',6,.3,.3,3]];
+  for(const[c,eje,veces,largo,ancho,alto]of M){const m=nuevo({proyecto_id:p.id,partida_id:ids[c].id,eje,veces,largo,ancho,alto,estado:'validada'});m.cantidad=calcMed(m);await guardar('mediciones',m,'crear')}
+  await guardar('incidencias',nuevo({proyecto_id:p.id,titulo:'Recubrimiento insuficiente en zapata Z-1 eje C',gravedad:'Alta',descripcion:'Separar acero 7.5 cm del terreno antes del vaciado.',estado:'Abierta'}),'crear');
+  S.proyecto=p.id;LS.set('proy',p.id);toast('Proyecto de ejemplo cargado');
+}
+
+/* ---------- arranque ---------- */
+(async()=>{
+  await openDB();net();
+  if(!idb)toast('Este navegador no guarda datos; usa Safari para instalarla');
+  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+  if(S.proyecto&&!(await db.get('proyectos',S.proyecto)))S.proyecto=null;
+  render();
+  if('serviceWorker' in navigator&&location.protocol=='https:'){try{navigator.serviceWorker.register('sw.js')}catch(e){}}
+})();
+}
+</script>
+</body>
+</html>
