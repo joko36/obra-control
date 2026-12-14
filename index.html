@@ -151,6 +151,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <input type="file" id="imp" accept="application/json,.json" hidden>
 <input type="file" id="xls" accept=".xlsx,.xls,.xlsm,.ods,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden>
 
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
 <script>
 {
 /* ---------- utilidades ---------- */
@@ -184,10 +186,10 @@ const db={
 };
 const log=(accion,tabla,id,detalle)=>db.put('bitacora',{id:uid(),en:now(),dispositivo:DEV,usuario:cfg().nombre||'',accion,tabla,registro:id,detalle:detalle||''});
 const nuevo=(o)=>({id:uid(),creado_en:now(),actualizado_en:now(),creado_por:cfg().nombre||'',dispositivo:DEV,anulado:false,version:1,...o});
-async function guardar(s,o,accion){o.actualizado_en=now();o.version=(o.version||0)+(accion=='crear'?0:1);await db.put(s,o);await log(accion||'editar',s,o.id)}
+async function guardar(s,o,accion){o.actualizado_en=now();o.version=(o.version||0)+(accion=='crear'?0:1);if(s!='bitacora')o._pend=true;await db.put(s,o);await log(accion||'editar',s,o.id);if(typeof pedirSync=='function')pedirSync()}
 async function anular(s,o,motivo){o.anulado=true;o.anulado_en=now();o.anulado_por=cfg().nombre||'';o.motivo_anulacion=motivo;await guardar(s,o,'anular')}
 
-const cfg=()=>LS.get('cfg',{nombre:'',cargo:'Supervisor',institucion:'MIDE / DIGE'});
+const cfg=()=>{const c=LS.get('cfg',{nombre:'',cargo:'Supervisor',institucion:'MIDE / DIGE'});const pf=LS.get('perfil',null);return pf?{...c,nombre:pf.nombre||pf.correo||c.nombre,cargo:pf.cargo||c.cargo}:c};
 
 /* ---------- GPS ---------- */
 let lastFix=null;
@@ -207,7 +209,13 @@ const setTitle=(t,s)=>{$('#ttl').innerHTML=esc(t)+(s?`<small>${esc(s)}</small>`:
   document.querySelectorAll('nav.bottom button').forEach(b=>b.classList.toggle('on',b.dataset.nav==S.stack[0].v))};
 
 /* ---------- indicador de señal ---------- */
-const net=()=>{const n=$('#net');const on=navigator.onLine;n.textContent=on?'En el equipo':'Sin señal';n.classList.toggle('off',!on)};
+const net=()=>{const n=$('#net');const on=navigator.onLine;let t;
+  if(typeof SB=='undefined'||!SB||!AU.user)t=on?'En el equipo':'Sin señal';
+  else if(!on)t='Sin señal'+(SY.pend?` · ${SY.pend} pend.`:'');
+  else if(SY.corriendo)t='Sincronizando…';
+  else if(SY.pend)t=`${SY.pend} sin subir`;
+  else t=SY.ultima?'Sincronizado '+new Date(SY.ultima).toLocaleTimeString('es-DO',{hour:'2-digit',minute:'2-digit'}):'En el equipo';
+  n.textContent=t;n.classList.toggle('off',!on||(SY&&SY.pend>0&&!SY.corriendo))};
 addEventListener('online',net);addEventListener('offline',net);
 
 /* ---------- cálculos ---------- */
@@ -223,7 +231,7 @@ async function resumenProyecto(pid){
 
 /* ---------- vistas ---------- */
 const V={};
-async function render(){const c=cur();try{await (V[c.v]||V.inicio)(c)}catch(e){console.error(e);$('#main').innerHTML=`<div class="card">Ocurrió un error: ${esc(e.message)}</div>`}}
+async function render(){const c=cur();try{await (V[c.v]||V.inicio)(c);if(!esAdmin())document.querySelectorAll('[data-adm]').forEach(e=>e.remove())}catch(e){console.error(e);$('#main').innerHTML=`<div class="card">Ocurrió un error: ${esc(e.message)}</div>`}}
 
 V.inicio=async()=>{
   setTitle('Obra Control','Supervisión en campo');
@@ -231,8 +239,8 @@ V.inicio=async()=>{
   let h='';
   if(!standalone())h+=installCard();
   const rows=await Promise.all(ps.map(async p=>{const r=await resumenProyecto(p.id);return`<button class="item" data-p="${esc(p.id)}"><div class="sp"><div class="t">${esc(p.codigo)} · ${esc(p.nombre)}</div><div class="s">${esc(p.ubicacion||'')}</div><div class="bar" style="margin-top:6px"><i style="width:${Math.min(100,r.pct).toFixed(1)}%"></i></div><div class="s">${r.pct.toFixed(1)} % ejecutado · ${rd(r.ejec)} de ${rd(r.presup)}</div></div><span class="chev">›</span></button>`}));
-  h+=`<div class="row"><h2 style="font-size:26px;text-transform:uppercase">Proyectos</h2><span class="sp"></span><button class="btn pri" id="np">+ Proyecto</button></div>`;
-  h+=ps.length?`<div class="list">${rows.join('')}</div>`:`<div class="card empty">Todavía no hay proyectos.<br><br><button class="btn" id="demo">Cargar proyecto de ejemplo</button></div>`;
+  h+=`<div class="row"><h2 style="font-size:26px;text-transform:uppercase">Proyectos</h2><span class="sp"></span><button class="btn pri" id="np" data-adm>+ Proyecto</button></div>`;
+  h+=ps.length?`<div class="list">${rows.join('')}</div>`:`<div class="card empty">${esAdmin()?'Todavía no hay proyectos.':'Aún no tienes proyectos asignados. Pídele al administrador que te asigne uno.'}<br><br><button class="btn" id="demo" data-adm>Cargar proyecto de ejemplo</button></div>`;
   if(ps.some(p=>p.ejemplo))h+=`<p class="sample">El proyecto 00239 es de ejemplo; puedes anularlo desde su ficha cuando ya no lo necesites.</p>`;
   $('#main').innerHTML=h;
   document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{S.proyecto=b.dataset.p;LS.set('proy',S.proyecto);go('proyecto',{id:b.dataset.p,tab:'partidas'})});
@@ -256,7 +264,7 @@ V.proyecto=async c=>{
 const T={};
 T.partidas=async(p,r)=>{
   const h=r.parts.sort((a,b)=>a.codigo.localeCompare(b.codigo,'es',{numeric:true})).map(x=>{const e=r.porP[x.id];return`<button class="item" data-pa="${esc(x.id)}"><div class="sp"><div class="t"><span class="mono">${esc(x.codigo)}</span> ${esc(x.descripcion)}</div><div class="s">${qty(e.med)} de ${qty(x.cantidad)} ${esc(x.unidad)} · ${rd(e.monto)}</div><div class="bar" style="margin-top:6px"><i class="${e.pct>100?'over':''}" style="width:${Math.min(100,e.pct).toFixed(1)}%"></i></div></div><span class="pill ${e.pct>100?'bad':''}">${e.pct.toFixed(0)}%</span></button>`}).join('');
-  $('#tab').innerHTML=`${h?`<div class="list">${h}</div>`:'<div class="card empty">Sin partidas. Agrega las del presupuesto.</div>'}<div class="actions" style="margin-top:12px"><button class="btn pri" id="xlb">Importar Excel</button><button class="btn" id="npa">+ Partida</button></div>`;
+  $('#tab').innerHTML=`${h?`<div class="list">${h}</div>`:'<div class="card empty">Sin partidas. Agrega las del presupuesto.</div>'}<div class="actions" style="margin-top:12px"><button class="btn pri" id="xlb" data-adm>Importar Excel</button><button class="btn" id="npa" data-adm>+ Partida</button></div>`;
   document.querySelectorAll('[data-pa]').forEach(b=>b.onclick=()=>go('partida',{id:b.dataset.pa}));
   $('#npa').onclick=()=>formPartida(p.id);
   $('#xlb').onclick=()=>abrirExcel(p.id);
@@ -279,7 +287,7 @@ T.incidencias=async p=>{
 };
 T.ficha=async p=>{
   const d=[['Código',p.codigo],['Nombre',p.nombre],['Ubicación',p.ubicacion],['Contratista',p.contratista],['Contrato',p.contrato],['Inicio',fFecha(p.inicio)],['Creado',fHora(p.creado_en)]];
-  $('#tab').innerHTML=`<div class="card"><table>${d.map(([k,v])=>`<tr><th>${k}</th><td>${esc(v||'—')}</td></tr>`).join('')}</table></div><div class="actions" style="margin-top:12px"><button class="btn" id="ep">Editar</button><button class="btn dan" id="ap">Anular proyecto</button></div>`;
+  $('#tab').innerHTML=`<div class="card"><table>${d.map(([k,v])=>`<tr><th>${k}</th><td>${esc(v||'—')}</td></tr>`).join('')}</table></div><div class="actions" style="margin-top:12px"><button class="btn" id="ep" data-adm>Editar</button><button class="btn dan" id="ap" data-adm>Anular proyecto</button></div>`;
   $('#ep').onclick=()=>formProyecto(p);
   $('#ap').onclick=()=>pedirMotivo('Anular proyecto',async m=>{await anular('proyectos',p,m);toast('Proyecto anulado');root('inicio')});
 };
@@ -294,7 +302,7 @@ V.partida=async c=>{
   ${pct>100?'<div class="card" style="border-color:var(--bad)"><b>Sobrepasa lo presupuestado.</b> Revisa si corresponde una orden de cambio.</div>':''}
   <button class="btn hv field block" id="nm">Nueva medición</button>
   ${meds.length?`<div class="card" style="overflow-x:auto"><table><thead><tr><th>Fecha / eje</th><th class="n">Cálculo</th><th class="n">Cant.</th></tr></thead><tbody>${meds.map(m=>`<tr data-m="${esc(m.id)}" style="${m.anulado?'opacity:.5;text-decoration:line-through':''}"><td>${fHora(m.creado_en)}<br><span class="muted">${esc(m.eje||'')}</span></td><td class="n">${esc(formula(m))}</td><td class="n">${qty(m.cantidad)}<br><span class="pill ${m.anulado?'x':st[m.estado][1]}">${m.anulado?'Anulada':st[m.estado][0]}</span></td></tr>`).join('')}</tbody></table><p class="sample">Toca una medición para validarla o anularla.</p></div>`:'<div class="card empty">Sin mediciones todavía.</div>'}
-  <div class="actions"><button class="btn" id="fp">Foto de esta partida</button><button class="btn" id="ep">Editar partida</button></div>`;
+  <div class="actions"><button class="btn" id="fp">Foto de esta partida</button><button class="btn" id="ep" data-adm>Editar partida</button></div>`;
   $('#nm').onclick=()=>formMedicion(pa);
   $('#fp').onclick=()=>pedirFoto({proyecto_id:pa.proyecto_id,partida_id:pa.id},'cam');
   $('#ep').onclick=()=>formPartida(pa.proyecto_id,pa);
@@ -337,21 +345,31 @@ V.incidencias=async()=>{
   $('#ni')&&($('#ni').onclick=()=>formIncidencia(S.proyecto));bindInc();
 };
 V.ajustes=async()=>{
-  setTitle('Ajustes','Datos del supervisor y respaldo');
+  setTitle('Ajustes',SB?'Cuenta, sincronización y respaldo':'Datos del supervisor y respaldo');
   const c=cfg();let est='';try{const e=await navigator.storage.estimate();est=`${(e.usage/1048576).toFixed(1)} MB usados`}catch(e){}
-  let per='';try{per=await navigator.storage.persisted()?'protegido':'no protegido'}catch(e){}
-  $('#main').innerHTML=`<div class="card sheet" style="padding:14px"><h2 style="font-size:22px">Supervisor</h2>
+  if(SB)await contarPend();
+  const rol=AU.perfil?.rol=='admin'?'Administrador':'Supervisor';
+  $('#main').innerHTML=(SB?`<div class="card"><h2 style="font-size:22px">Mi cuenta</h2><p style="margin:6px 0 0"><b>${esc(c.nombre)}</b> · ${rol}<br><span class="muted">${esc(AU.user?.email||'')}</span></p>
+   <div class="calc" style="margin-top:10px">${SY.pend?`${SY.pend} cambios sin subir`:'Todo subido'}${SY.ultima?' · última sincronización '+fHora(SY.ultima):''}${SY.error?`<br><span style="color:var(--bad)">Último error: ${esc(SY.error)}</span>`:''}</div>
+   <div class="actions" style="margin-top:10px"><button class="btn pri" id="sy">Sincronizar ahora</button><button class="btn dan" id="so">Salir</button></div></div>
+   ${esAdmin()?`<div class="card"><h2 style="font-size:22px">Administración</h2><p class="muted" style="margin:6px 0 12px">Activa cuentas, define quién es administrador y qué proyectos ve cada supervisor.</p><div class="actions"><button class="btn pri" id="us">Usuarios y accesos</button><button class="btn" id="au">Auditoría</button></div></div>`:''}
+   <div class="card sheet" style="padding:14px"><div class="f"><label for="ci">Institución (sale en los informes)</label><input id="ci" value="${esc(c.institucion)}"></div><button class="btn" id="gs">Guardar</button></div>`
+  :`<div class="card sheet" style="padding:14px"><h2 style="font-size:22px">Supervisor</h2>
   <div class="f"><label for="cn">Nombre</label><input id="cn" value="${esc(c.nombre)}" autocomplete="name"></div>
   <div class="two"><div class="f"><label for="cc">Cargo</label><input id="cc" value="${esc(c.cargo)}"></div><div class="f"><label for="ci">Institución</label><input id="ci" value="${esc(c.institucion)}"></div></div>
-  <button class="btn pri" id="gs">Guardar</button></div>
-  <div class="card"><h2 style="font-size:22px">Respaldo</h2><p class="muted" style="margin:6px 0 12px">Los datos viven solo en este teléfono. Haz un respaldo seguido y guárdalo en Archivos, iCloud o envíalo por WhatsApp o correo. ${esc(est)}${per?' · almacenamiento '+per:''}.</p>
+  <button class="btn pri" id="gs">Guardar</button></div>`)+`
+  <div class="card"><h2 style="font-size:22px">Respaldo</h2><p class="muted" style="margin:6px 0 12px">${SB?'Tus datos se guardan en el servidor cuando hay señal. Además puedes':'Los datos viven solo en este teléfono. Haz un respaldo seguido y'} guardar una copia en Archivos, iCloud o enviarla por WhatsApp o correo. ${esc(est)}.</p>
   <div class="actions"><button class="btn pri" id="ex">Exportar respaldo</button><button class="btn" id="im">Importar respaldo</button></div></div>
-  <div class="card"><h2 style="font-size:22px">Bitácora</h2><p class="muted" style="margin:6px 0 10px">Cada cambio queda registrado con fecha, usuario y equipo (${esc(DEV)}).</p><button class="btn" id="bi">Ver bitácora</button></div>
+  <div class="card"><h2 style="font-size:22px">Bitácora de este teléfono</h2><p class="muted" style="margin:6px 0 10px">Cada cambio queda registrado con fecha, usuario y equipo (${esc(DEV)}).</p><button class="btn" id="bi">Ver bitácora</button></div>
   ${standalone()?'':installCard()}
-  <p class="sample">OBRA CONTROL – Campo · versión 1.1 de prueba · ${navigator.onLine?'con señal':'sin señal'}</p>`;
-  $('#gs').onclick=()=>{LS.set('cfg',{nombre:$('#cn').value.trim(),cargo:$('#cc').value.trim(),institucion:$('#ci').value.trim()});toast('Guardado')};
+  <p class="sample">OBRA CONTROL – Campo · versión 1.2 · ${navigator.onLine?'con señal':'sin señal'}</p>`;
+  $('#gs').onclick=()=>{const o=LS.get('cfg',{});LS.set('cfg',{...o,nombre:$('#cn')?$('#cn').value.trim():o.nombre,cargo:$('#cc')?$('#cc').value.trim():o.cargo,institucion:$('#ci').value.trim()});toast('Guardado')};
   $('#ex').onclick=exportar;$('#im').onclick=()=>$('#imp').click();
   $('#bi').onclick=()=>go('bitacora');
+  $('#sy')&&($('#sy').onclick=async()=>{if(!navigator.onLine)return toast('Sin señal');toast('Sincronizando…');await sincronizar();toast(SY.error?'Hubo errores: '+SY.error:'Sincronizado');render()});
+  $('#so')&&($('#so').onclick=salir);
+  $('#us')&&($('#us').onclick=()=>go('usuarios'));
+  $('#au')&&($('#au').onclick=()=>go('auditoria'));
 };
 V.bitacora=async()=>{
   setTitle('Bitácora','Solo lectura');
@@ -474,7 +492,7 @@ async function exportar(){toast('Preparando respaldo…');const out={app:'obra-c
   const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove();toast('Respaldo descargado')}
 $('#imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(d.app!='obra-control')throw new Error('archivo no reconocido');
   let n=0;for(const s of STORES)for(const r of d[s]||[]){const ex=await db.get(s,r.id);if(ex&&(ex.version||0)>=(r.version||0))continue;
-    if(s=='fotos'&&r.data){r.blob=await (await fetch(r.data)).blob();delete r.data}await db.put(s,r);n++}
+    if(s=='fotos'&&r.data){r.blob=await (await fetch(r.data)).blob();delete r.data;delete r.ruta}if(s!='bitacora')r._pend=true;await db.put(s,r);n++}if(typeof pedirSync=='function')pedirSync();
   toast(`Importados ${n} registros`);root('inicio')}catch(err){toast('No se pudo importar: '+err.message)}};
 
 /* ---------- importar presupuesto desde Excel ---------- */
@@ -533,6 +551,116 @@ V.importar=async()=>{
     toast(`${nN} partidas nuevas${nU?`, ${nU} actualizadas`:''}`);XL.rows=null;S.stack.pop();cur().tab='partidas';render()};
 };
 
+/* ---------- servidor: cuentas, roles y sincronización ---------- */
+const SBC=window.OBRA_CONFIG||{};
+const SB=(SBC.url&&SBC.key&&window.supabase)?window.supabase.createClient(SBC.url,SBC.key,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'oc.auth'}}):null;
+const AU={user:null,perfil:LS.get('perfil',null)};
+const enServidor=()=>!!SB;
+const esAdmin=()=>!SB||AU.perfil?.rol=='admin';
+const SYNC_STORES=['proyectos','partidas','mediciones','visitas','fotos','incidencias'];
+const SY={corriendo:false,ultima:LS.get('sync.ultima',null),error:'',pend:0};
+async function contarPend(){let n=0;for(const s of SYNC_STORES)n+=(await db.all(s)).filter(r=>r._pend).length;SY.pend=n;net();return n}
+let syncT=null;const pedirSync=(ms=1500)=>{if(!SB||!AU.user)return;clearTimeout(syncT);syncT=setTimeout(sincronizar,ms)};
+async function sincronizar(){
+  if(!SB||!AU.user||SY.corriendo||!navigator.onLine){await contarPend();return}
+  SY.corriendo=true;SY.error='';net();let cambios=0;
+  try{
+    // 1) subir lo pendiente
+    for(const s of SYNC_STORES){for(const r of (await db.all(s)).filter(r=>r._pend)){
+      try{
+        const{blob,_pend,_err,...datos}=r;
+        if(s=='fotos'&&blob&&!datos.ruta){const ruta=`${r.proyecto_id}/${r.id}.jpg`;const up=await SB.storage.from('fotos').upload(ruta,blob,{upsert:true,contentType:'image/jpeg'});if(up.error)throw up.error;datos.ruta=ruta;r.ruta=ruta}
+        const pid=s=='proyectos'?r.id:r.proyecto_id;
+        const{error}=await SB.from('registros').upsert({id:r.id,tipo:s,proyecto_id:pid,datos,version:r.version||1});
+        if(error)throw error;delete r._pend;delete r._err;await db.put(s,r);
+      }catch(e){r._err=String(e.message||e).slice(0,200);await db.put(s,r);SY.error=r._err}
+    }}
+    // 2) bajar lo nuevo
+    let desde=LS.get('sync.cursor','1970-01-01T00:00:00Z');
+    for(;;){const{data,error}=await SB.from('registros').select('id,tipo,datos,sync_en').gt('sync_en',desde).order('sync_en').limit(500);if(error)throw error;
+      for(const x of data){const loc=await db.get(x.tipo,x.id);if(loc&&loc._pend&&(loc.actualizado_en||'')>(x.datos.actualizado_en||''))continue;
+        const o={...x.datos};if(loc&&loc.blob)o.blob=loc.blob;await db.put(x.tipo,o);cambios++;desde=x.sync_en}
+      LS.set('sync.cursor',desde);if(data.length<500)break}
+    // 3) bajar fotos que faltan en este teléfono
+    for(const f of (await db.all('fotos')).filter(f=>!f.blob&&f.ruta&&!f.anulado)){const{data}=await SB.storage.from('fotos').download(f.ruta);if(data){f.blob=data;await db.put('fotos',f);cambios++}}
+    SY.ultima=now();LS.set('sync.ultima',SY.ultima);
+  }catch(e){console.error(e);SY.error=String(e.message||e)}
+  SY.corriendo=false;await contarPend();
+  if(cambios&&!document.querySelector('dialog[open]')&&!['importar'].includes(cur().v))render();
+}
+addEventListener('online',()=>pedirSync(500));
+setInterval(()=>pedirSync(0),90000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)pedirSync(300)});
+
+async function cargarPerfil(){if(!SB||!AU.user)return;if(!navigator.onLine)return;
+  const{data}=await SB.from('perfiles').select('*').eq('id',AU.user.id).maybeSingle();
+  if(data){AU.perfil=data;LS.set('perfil',data);const c=cfg();if(data.nombre&&c.nombre!=data.nombre)LS.set('cfg',{...c,nombre:data.nombre,cargo:data.cargo||c.cargo})}}
+
+V.entrar=async c=>{
+  setTitle('Obra Control','Entrar');$('nav.bottom').style.display='none';
+  const reg=c.modo=='registro';
+  $('#main').innerHTML=`<div class="card sheet" style="padding:18px">
+   <h2>${reg?'Crear cuenta':'Entrar'}</h2>
+   ${reg?'<div class="f"><label for="an">Nombre completo</label><input id="an" autocomplete="name"></div>':''}
+   <div class="f"><label for="ae">Correo</label><input id="ae" type="email" autocomplete="username" inputmode="email"></div>
+   <div class="f"><label for="ap">Contraseña</label><input id="ap" type="password" autocomplete="${reg?'new-password':'current-password'}" minlength="6"></div>
+   <button class="btn pri field" id="ago">${reg?'Crear cuenta':'Entrar'}</button>
+   <p class="muted" id="amsg" role="status"></p>
+   <button class="btn" id="asw">${reg?'Ya tengo cuenta':'Soy nuevo: crear cuenta'}</button>
+   ${reg?'':'<button class="btn" id="arec">Olvidé mi contraseña</button>'}</div>
+   <p class="sample">El administrador activa cada cuenta nueva y le asigna sus proyectos.</p>`;
+  const msg=t=>$('#amsg').textContent=t;
+  $('#asw').onclick=()=>{S.stack=[{v:'entrar',modo:reg?'':'registro'}];render()};
+  $('#arec')&&($('#arec').onclick=async()=>{const e=$('#ae').value.trim();if(!e)return msg('Escribe tu correo primero');const{error}=await SB.auth.resetPasswordForEmail(e,{redirectTo:location.href.split('#')[0]});msg(error?'No se pudo: '+error.message:'Te enviamos un correo para cambiar la contraseña.')});
+  $('#ago').onclick=async()=>{const e=$('#ae').value.trim(),p=$('#ap').value;if(!e||p.length<6)return msg('Escribe tu correo y una contraseña de al menos 6 caracteres');
+    if(!navigator.onLine)return msg('Para entrar la primera vez necesitas señal');msg('Un momento…');
+    const r=reg?await SB.auth.signUp({email:e,password:p,options:{data:{nombre:$('#an').value.trim()}}}):await SB.auth.signInWithPassword({email:e,password:p});
+    if(r.error)return msg(traducir(r.error.message));
+    if(reg&&!r.data.session)return msg('Cuenta creada. Revisa tu correo para confirmarla y luego entra.');
+    await iniciarSesion(r.data.session)};
+};
+const traducir=m=>/invalid login/i.test(m)?'Correo o contraseña incorrectos':/already registered/i.test(m)?'Ese correo ya tiene cuenta; usa Entrar':/email not confirmed/i.test(m)?'Falta confirmar el correo: revisa tu bandeja de entrada':m;
+V.espera=async()=>{setTitle('Obra Control','Cuenta pendiente');$('nav.bottom').style.display='none';
+  $('#main').innerHTML=`<div class="card"><h2 style="font-size:24px">Tu cuenta espera aprobación</h2><p class="muted" style="margin-top:8px">${esc(AU.user?.email||'')}: el administrador debe activarla y asignarte proyectos. Cuando lo haga, toca Revisar.</p><div class="actions" style="margin-top:12px"><button class="btn pri" id="rv">Revisar</button><button class="btn" id="so">Salir</button></div></div>`;
+  $('#rv').onclick=async()=>{await cargarPerfil();if(AU.perfil?.activo)entrarApp();else toast('Todavía no está activa')};$('#so').onclick=salir};
+async function iniciarSesion(ses){AU.user=ses?.user||null;if(!AU.user)return root('entrar');await cargarPerfil();
+  if(LS.get('uid',null)!=AU.user.id){ // otro usuario en este teléfono: no mezclar datos
+    if(LS.get('uid',null))for(const s of STORES)await db.clear(s);
+    LS.set('uid',AU.user.id);LS.set('sync.cursor','1970-01-01T00:00:00Z');
+    if(!LS.get('subido',false)){for(const s of SYNC_STORES)for(const r of await db.all(s)){r._pend=true;await db.put(s,r)}LS.set('subido',true)}}
+  if(!AU.perfil?.activo)return root('espera');entrarApp()}
+function entrarApp(){$('nav.bottom').style.display='';S.stack=[{v:'inicio'}];render();pedirSync(100)}
+async function salir(){if(SB){const n=await contarPend();if(n&&!confirmarSalida)return sheet(`<h2>Hay ${n} cambios sin subir</h2><p>Si sales ahora, esos cambios se pierden en este teléfono. Conéctate y espera a que diga "Sincronizado" antes de salir.</p><div class="actions"><button class="btn" value="">Cancelar</button><button class="btn dan" value="si">Salir de todos modos</button></div>`,v=>{if(v=='si'){confirmarSalida=true;salir()}});
+  await SB.auth.signOut().catch(()=>{});}confirmarSalida=false;AU.user=null;AU.perfil=null;LS.set('perfil',null);for(const s of STORES)await db.clear(s);LS.set('uid',null);LS.set('sync.cursor','1970-01-01T00:00:00Z');root('entrar')}
+let confirmarSalida=false;
+
+/* ---------- administración de usuarios ---------- */
+V.usuarios=async()=>{
+  setTitle('Usuarios','Accesos y proyectos');
+  if(!navigator.onLine){$('#main').innerHTML='<div class="card empty">Para administrar usuarios necesitas señal.</div>';return}
+  const[{data:us,error},{data:ms}]=await Promise.all([SB.from('perfiles').select('*').order('creado_en'),SB.from('miembros').select('*')]);
+  if(error){$('#main').innerHTML=`<div class="card">No se pudo cargar: ${esc(error.message)}</div>`;return}
+  const ps=(await db.all('proyectos')).filter(p=>!p.anulado);
+  $('#main').innerHTML=`<div class="card install"><p style="margin:0">Para agregar un supervisor: que abra la app, toque <b>Crear cuenta</b> y luego tú la activas aquí y le marcas sus proyectos.</p></div>
+  ${us.map(u=>`<div class="card"><div class="row"><div class="sp"><div style="font-weight:600">${esc(u.nombre||'(sin nombre)')}</div><div class="lbl">${esc(u.correo||'')}</div></div><span class="pill ${u.activo?'ok':'warn'}">${u.activo?'Activo':'Pendiente'}</span></div>
+   <div class="two" style="margin-top:10px"><div class="f"><label for="r_${esc(u.id)}">Rol</label><select id="r_${esc(u.id)}" data-rol="${esc(u.id)}" ${u.id==AU.user.id?'disabled':''}><option value="supervisor" ${u.rol=='supervisor'?'selected':''}>Supervisor</option><option value="admin" ${u.rol=='admin'?'selected':''}>Administrador</option></select></div>
+   <div class="f"><label>&nbsp;</label>${u.id==AU.user.id?'<span class="muted">Eres tú</span>':`<button class="btn ${u.activo?'dan':'pri'}" data-act="${esc(u.id)}" data-v="${u.activo?0:1}">${u.activo?'Quitar acceso':'Activar'}</button>`}</div></div>
+   ${u.rol=='admin'?'<p class="sample">El administrador ve todos los proyectos.</p>':`<div class="lbl" style="margin-top:10px">Proyectos asignados</div>${ps.length?ps.map(p=>`<label class="row" style="min-height:40px"><input type="checkbox" style="width:22px;height:22px" data-mi="${esc(u.id)}" data-p="${esc(p.id)}" ${ms.some(m=>m.usuario==u.id&&m.proyecto_id==p.id)?'checked':''}> ${esc(p.codigo)} · ${esc(p.nombre)}</label>`).join(''):'<p class="muted">Crea un proyecto primero.</p>'}`}
+  </div>`).join('')}`;
+  const ok=(r,t)=>{if(r.error)toast('No se pudo: '+r.error.message);else toast(t)};
+  document.querySelectorAll('[data-act]').forEach(b=>b.onclick=async()=>{ok(await SB.from('perfiles').update({activo:b.dataset.v=='1'}).eq('id',b.dataset.act),b.dataset.v=='1'?'Cuenta activada':'Acceso quitado');render()});
+  document.querySelectorAll('[data-rol]').forEach(s=>s.onchange=async()=>{ok(await SB.from('perfiles').update({rol:s.value}).eq('id',s.dataset.rol),'Rol cambiado');render()});
+  document.querySelectorAll('[data-mi]').forEach(c=>c.onchange=async()=>{const q={proyecto_id:c.dataset.p,usuario:c.dataset.mi};
+    ok(c.checked?await SB.from('miembros').insert(q):await SB.from('miembros').delete().match(q),c.checked?'Proyecto asignado':'Proyecto quitado')});
+};
+V.auditoria=async()=>{setTitle('Auditoría','Todos los cambios en el servidor');
+  if(!navigator.onLine){$('#main').innerHTML='<div class="card empty">Necesitas señal.</div>';return}
+  const[{data,error},{data:us}]=await Promise.all([SB.from('auditoria').select('en,usuario,accion,tipo,despues').order('en',{ascending:false}).limit(300),SB.from('perfiles').select('id,nombre,correo')]);
+  if(error){$('#main').innerHTML=`<div class="card">${esc(error.message)}</div>`;return}
+  const nom=id=>{const u=(us||[]).find(u=>u.id==id);return u?(u.nombre||u.correo):'—'};
+  const des=x=>{const d=x.despues||{};return d.descripcion||d.titulo||d.nombre||d.eje||d.nota||d.fecha||''};
+  $('#main').innerHTML=data.length?`<div class="card" style="overflow-x:auto"><table><thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th></tr></thead><tbody>${data.map(x=>`<tr><td>${fHora(x.en)}</td><td>${esc(nom(x.usuario))}</td><td>${x.accion=='insert'?'Creó':'Cambió'} ${esc(x.tipo)}${x.despues?.anulado?' (anulado)':''}<br><span class="muted">${esc(String(des(x)).slice(0,60))}</span></td></tr>`).join('')}</tbody></table></div>`:'<div class="card empty">Sin cambios todavía.</div>'};
+
 /* ---------- instalación ---------- */
 function standalone(){return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}
 function installCard(){const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -555,7 +683,14 @@ async function cargarEjemplo(){
   if(!idb)toast('Este navegador no guarda datos; usa Safari para instalarla');
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
   if(S.proyecto&&!(await db.get('proyectos',S.proyecto)))S.proyecto=null;
-  render();
+  if(SB){
+    SB.auth.onAuthStateChange((ev,ses)=>{if(ev=='PASSWORD_RECOVERY')setTimeout(()=>form('Nueva contraseña',[{k:'p',l:'Nueva contraseña (mínimo 6)',t:'password',r:1}],{},async o=>{const{error}=await SB.auth.updateUser({password:o.p});toast(error?'No se pudo: '+error.message:'Contraseña cambiada')}),300)});
+    let ses=null;try{ses=(await SB.auth.getSession()).data.session}catch(e){}
+    if(!ses){root('entrar')}
+    else{AU.user=ses.user;try{await cargarPerfil()}catch(e){}
+      if(LS.get('uid',null)!=AU.user.id)await iniciarSesion(ses);
+      else if(!AU.perfil?.activo)root('espera');else entrarApp()}
+  }else render();
   if('serviceWorker' in navigator&&location.protocol=='https:'){try{navigator.serviceWorker.register('sw.js')}catch(e){}}
 })();
 }
