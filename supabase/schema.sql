@@ -170,3 +170,12 @@ create policy fotos_subir on storage.objects for insert to authenticated
 drop policy if exists fotos_reemplazar on storage.objects;
 create policy fotos_reemplazar on storage.objects for update to authenticated
   using (bucket_id = 'fotos' and public.es_miembro(public.proyecto_de_ruta(name)));
+
+-- ============ Acceso de la app a las tablas (Data API) ============
+-- Necesario en proyectos donde Supabase no expone tablas nuevas automáticamente.
+grant usage on schema public to anon, authenticated;
+grant select on public.perfiles, public.miembros, public.registros, public.auditoria to authenticated;
+grant insert, update on public.registros to authenticated;
+grant insert, delete on public.miembros to authenticated;
+grant update (nombre, cargo, rol, activo) on public.perfiles to authenticated;
+grant execute on function public.es_admin(), public.es_activo(), public.es_miembro(uuid), public.proyecto_de_ruta(text) to authenticated;

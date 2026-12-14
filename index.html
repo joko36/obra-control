@@ -593,7 +593,8 @@ setInterval(()=>pedirSync(0),90000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)pedirSync(300)});
 
 async function cargarPerfil(){if(!SB||!AU.user)return;if(!navigator.onLine)return;
-  const{data}=await SB.from('perfiles').select('*').eq('id',AU.user.id).maybeSingle();
+  const{data,error}=await SB.from('perfiles').select('*').eq('id',AU.user.id).maybeSingle();
+  AU.err=error?error.message:(data?'':'No existe el perfil de esta cuenta en el servidor');
   if(data){AU.perfil=data;LS.set('perfil',data);const c=cfg();if(data.nombre&&c.nombre!=data.nombre)LS.set('cfg',{...c,nombre:data.nombre,cargo:data.cargo||c.cargo})}}
 
 V.entrar=async c=>{
@@ -621,8 +622,8 @@ V.entrar=async c=>{
 };
 const traducir=m=>/invalid login/i.test(m)?'Correo o contraseña incorrectos':/already registered/i.test(m)?'Ese correo ya tiene cuenta; usa Entrar':/email not confirmed/i.test(m)?'Falta confirmar el correo: revisa tu bandeja de entrada':m;
 V.espera=async()=>{setTitle('Obra Control','Cuenta pendiente');$('nav.bottom').style.display='none';
-  $('#main').innerHTML=`<div class="card"><h2 style="font-size:24px">Tu cuenta espera aprobación</h2><p class="muted" style="margin-top:8px">${esc(AU.user?.email||'')}: el administrador debe activarla y asignarte proyectos. Cuando lo haga, toca Revisar.</p><div class="actions" style="margin-top:12px"><button class="btn pri" id="rv">Revisar</button><button class="btn" id="so">Salir</button></div></div>`;
-  $('#rv').onclick=async()=>{await cargarPerfil();if(AU.perfil?.activo)entrarApp();else toast('Todavía no está activa')};$('#so').onclick=salir};
+  $('#main').innerHTML=`<div class="card"><h2 style="font-size:24px">Tu cuenta espera aprobación</h2><p class="muted" style="margin-top:8px">${esc(AU.user?.email||'')}: el administrador debe activarla y asignarte proyectos. Cuando lo haga, toca Revisar.</p>${AU.err?`<p class="calc" style="margin-top:10px;color:var(--bad)">Detalle: ${esc(AU.err)}</p>`:''}<div class="actions" style="margin-top:12px"><button class="btn pri" id="rv">Revisar</button><button class="btn" id="so">Salir</button></div></div>`;
+  $('#rv').onclick=async()=>{await cargarPerfil();if(AU.perfil?.activo)entrarApp();else{toast(AU.err||'Todavía no está activa');render()}};$('#so').onclick=salir};
 async function iniciarSesion(ses){AU.user=ses?.user||null;if(!AU.user)return root('entrar');await cargarPerfil();
   if(LS.get('uid',null)!=AU.user.id){ // otro usuario en este teléfono: no mezclar datos
     if(LS.get('uid',null))for(const s of STORES)await db.clear(s);
