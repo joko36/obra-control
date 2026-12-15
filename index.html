@@ -69,7 +69,7 @@ main{max-width:760px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-rig
 .tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
 .tabs button{flex:none;border:1px solid var(--line);background:var(--paper);border-radius:20px;padding:8px 14px;min-height:40px;font-weight:500}
 .tabs button[aria-pressed=true]{background:var(--brand);color:#fff;border-color:var(--brand)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:0 18px;border-radius:8px;border:1px solid var(--line);background:var(--paper);font-weight:600}
+.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:0 18px;border-radius:8px;border:1px solid var(--line);background:var(--paper);font-weight:600}
 .btn.pri{background:var(--brand);color:#fff;border-color:var(--brand)}
 .btn.hv{background:var(--hv);color:var(--hv-ink);border-color:var(--hv)}
 .btn.dan{color:var(--bad)}
@@ -572,18 +572,25 @@ async function pdfResumen(p,d){await cargarPDF();const c=cfg();const r=d.r;
   const nombre=`Informe-${String(p.codigo).replace(/[^\w-]/g,'')}-${hoy()}.pdf`;
   return new File([doc.output('blob')],nombre,{type:'application/pdf'});
 }
+function verPDF(file,e){const u=URL.createObjectURL(file);dlg.onclose=null;if(dlg.open)dlg.close();
+  sheet(`<h2>Informe en PDF</h2>${e?`<p class="calc" style="color:var(--bad);margin:0">No se pudo abrir la hoja de compartir (${esc(e.name||'')}: ${esc(e.message||e)}).</p>`:''}
+  <p class="muted" style="margin:0">Toca <b>Abrir PDF</b>. En el iPhone se abre el visor de PDF; ahí usa el botón Compartir para guardarlo en Archivos o enviarlo.</p>
+  <a class="btn pri field" href="${u}" download="${esc(file.name)}" target="_blank" rel="noopener">Abrir PDF</a>
+  <iframe src="${u}" title="Vista del PDF" style="width:100%;height:55vh;border:1px solid var(--line);border-radius:8px;background:#fff"></iframe>
+  <button class="btn" value="">Cerrar</button>`,()=>setTimeout(()=>URL.revokeObjectURL(u),120000))}
 function bajarArchivo(file){const u=URL.createObjectURL(file);const a=document.createElement('a');a.href=u;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
 async function informeResumen(p){const d=await datosResumen(p);const r=d.r;let pdf=null,err=null;
-  const prom=pdfResumen(p,d).then(f=>{pdf=f;const b=$('#pdfb');if(b){b.disabled=false;b.textContent='Compartir PDF'}},e=>{console.error(e);err=e;const b=$('#pdfb');if(b){b.disabled=false;b.textContent='Reintentar PDF'}});
+  const prom=pdfResumen(p,d).then(f=>{pdf=f;const b=$('#pdfb');if(b){b.disabled=false;b.textContent='Compartir PDF'}},e=>{console.error(e);err=e;const b=$('#pdfb');if(b){b.disabled=false;b.textContent='Reintentar PDF'}const q=$('#pdferr');if(q){q.hidden=false;q.textContent='No se pudo crear el PDF: '+(e.message||e)}});
   sheet(`<h2>Informe resumido</h2>
   <p class="muted" style="margin:0">${esc(p.codigo)} · ${esc(p.nombre)} · corte ${fFecha(hoy())}</p>
   <div class="kpis"><div><div class="lbl">Avance</div><div class="big">${r.pct.toFixed(1)}%</div></div><div><div class="lbl">Ejecutado</div><div style="font-weight:600">${rd(r.ejec)}</div></div><div><div class="lbl">Por ejecutar</div><div style="font-weight:600">${rd(r.presup-r.ejec)}</div></div></div>
   <table><tr><th>Partidas</th><td class="n">${d.parts.length}</td></tr><tr><th>Completas / sin iniciar</th><td class="n">${d.completas.length} / ${d.sinIniciar.length}</td></tr>${d.excedidas.length?`<tr><th style="color:var(--bad)">Excedidas</th><td class="n" style="color:var(--bad)">${d.excedidas.length}</td></tr>`:''}<tr><th>Mediciones validadas / borrador</th><td class="n">${d.medVal} / ${d.medBorr}</td></tr><tr><th>Visitas</th><td class="n">${d.vs.length}</td></tr><tr><th>Incidencias abiertas</th><td class="n">${d.abiertas.length}</td></tr><tr><th>Fotos importantes en el informe</th><td class="n">${d.imp.length} de ${d.fs.length}</td></tr></table>
   <p class="muted" style="margin:0">${d.imp.length?'El PDF lleva solo las fotos marcadas como importantes (★).':'No hay fotos marcadas como importantes. Abre una foto y toca ★ Importante para que salga en el informe.'}</p>
-  <div class="actions"><button type="button" class="btn pri" id="pdfb" disabled>Preparando PDF…</button><button type="button" class="btn" id="txtb">Compartir texto</button></div><button class="btn" value="">Cerrar</button>`,null,()=>{
+  <div class="actions"><button type="button" class="btn pri" id="pdfb" disabled>Preparando PDF…</button><button type="button" class="btn" id="txtb">Compartir texto</button></div><p id="pdferr" class="calc" style="color:var(--bad);margin:0" hidden></p><button class="btn" value="">Cerrar</button>`,null,()=>{
     $('#pdfb').onclick=async()=>{
-      if(err||!pdf){err=null;$('#pdfb').disabled=true;$('#pdfb').textContent='Preparando PDF…';try{pdf=await pdfResumen(p,d)}catch(e){console.error(e);$('#pdfb').disabled=false;$('#pdfb').textContent='Reintentar PDF';return toast('No se pudo crear el PDF: '+e.message)}$('#pdfb').disabled=false;$('#pdfb').textContent='Compartir PDF';return toast('PDF listo; toca de nuevo para compartir')}
-      if(navigator.canShare&&navigator.canShare({files:[pdf]})){try{await navigator.share({files:[pdf],title:pdf.name})}catch(e){if(e.name!='AbortError'){bajarArchivo(pdf)}}}else bajarArchivo(pdf);
+      if(err||!pdf){err=null;$('#pdfb').disabled=true;$('#pdfb').textContent='Preparando PDF…';try{pdf=await pdfResumen(p,d)}catch(e){console.error(e);$('#pdfb').disabled=false;$('#pdfb').textContent='Reintentar PDF';$('#pdferr').hidden=false;$('#pdferr').textContent='No se pudo crear el PDF: '+(e.message||e);return}$('#pdfb').disabled=false;$('#pdfb').textContent='Compartir PDF';return toast('PDF listo; toca de nuevo para compartir')}
+      let ok=false;try{ok=!!(navigator.share&&navigator.canShare&&navigator.canShare({files:[pdf]}))}catch(e){}
+      if(ok){try{await navigator.share({files:[pdf]})}catch(e){if(e.name!='AbortError')verPDF(pdf,e)}}else verPDF(pdf);
       log('informe resumido PDF','proyectos',p.id)};
     $('#txtb').onclick=async()=>{const t=textoResumen(p,d);
       if(navigator.share){try{await navigator.share({title:`Informe ${p.codigo}`,text:t})}catch(e){}return}
