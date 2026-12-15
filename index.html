@@ -186,7 +186,7 @@ const DEV=LS.get('dev')||(()=>{const d='eq-'+uid().slice(0,8);LS.set('dev',d);re
 const STORES=['proyectos','partidas','mediciones','visitas','fotos','incidencias','bitacora'];
 let idb=null;const mem={};STORES.forEach(s=>mem[s]=new Map());
 const openDB=()=>new Promise(res=>{try{const r=indexedDB.open('obra-control',1);r.onupgradeneeded=()=>STORES.forEach(s=>r.result.objectStoreNames.contains(s)||r.result.createObjectStore(s,{keyPath:'id'}));r.onsuccess=()=>{idb=r.result;res()};r.onerror=()=>res()}catch(e){res()}});
-const tx=(s,m,f)=>new Promise((res,rej)=>{const t=idb.transaction(s,m);const st=t.objectStore(s);const out=f(st);t.oncomplete=()=>res(out&&out.result);t.onerror=()=>rej(t.error)});
+const tx=(s,m,f)=>new Promise((res,rej)=>{const t=idb.transaction(s,m);const st=t.objectStore(s);const out=f(st);t.oncomplete=()=>res(out&&out.result);t.onerror=()=>rej(t.error||new Error('Error al guardar en el teléfono'));t.onabort=()=>rej(t.error||new Error('El teléfono canceló el guardado'))});
 const db={
   async all(s){if(!idb)return[...mem[s].values()];return tx(s,'readonly',st=>st.getAll())},
   async get(s,id){if(!idb)return mem[s].get(id);return tx(s,'readonly',st=>st.get(id))},
@@ -528,9 +528,17 @@ function textoResumen(p,d){const c=cfg();const L=[];
 let libPDF=null;
 const cargarJS=src=>new Promise((res,rej)=>{const e=document.createElement('script');e.src=src;e.onload=res;e.onerror=()=>rej(new Error('No se pudo cargar '+src));document.head.appendChild(e)});
 function cargarPDF(){return libPDF||(libPDF=cargarJS('vendor/jspdf.umd.min.js').then(()=>cargarJS('vendor/jspdf.plugin.autotable.min.js')).catch(e=>{libPDF=null;throw e}))}
-const fotoJPG=(f,max=1400)=>new Promise(res=>{const u=furl(f);if(!u)return res(null);const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight));const cv=document.createElement('canvas');cv.width=Math.round(im.naturalWidth*k);cv.height=Math.round(im.naturalHeight*k);const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.drawImage(im,0,0,cv.width,cv.height);res({data:cv.toDataURL('image/jpeg',.82),w:cv.width,h:cv.height})};im.onerror=()=>res(null);im.src=u});
+const imgDe=src=>new Promise(res=>{if(!src)return res(null);const im=new Image();const t=setTimeout(()=>res(null),15000);im.onload=()=>{clearTimeout(t);res(im)};im.onerror=()=>{clearTimeout(t);res(null)};im.src=src});
+async function fotoJPG(f,max=1400){
+  let im=await imgDe(furl(f));
+  if(!im&&f.blob){try{im=await imgDe(await b64(f.blob))}catch(e){}}
+  if(!im&&f.ruta&&typeof SB!='undefined'&&SB&&navigator.onLine){try{const{data}=await SB.storage.from('fotos').download(f.ruta);if(data){f.blob=data;urls.delete(f.id);try{await db.put('fotos',f)}catch(e){}im=await imgDe(furl(f))}}catch(e){console.error(e)}}
+  if(!im)return null;
+  const w0=im.naturalWidth||im.width,h0=im.naturalHeight||im.height;if(!w0||!h0)return null;
+  const k=Math.min(1,max/Math.max(w0,h0));const cv=document.createElement('canvas');cv.width=Math.round(w0*k);cv.height=Math.round(h0*k);const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.drawImage(im,0,0,cv.width,cv.height);
+  return{data:cv.toDataURL('image/jpeg',.82),w:cv.width,h:cv.height}}
 const pdfTxt=v=>String(v??'').replace(/[^\x00-\xFF€]/g,'');
-async function pdfResumen(p,d){await cargarPDF();const c=cfg();const r=d.r;
+async function pdfResumen(p,d){await cargarPDF();d.fallidas=0;const c=cfg();const r=d.r;
   const doc=new window.jspdf.jsPDF({unit:'pt',format:'letter'});const AT=window.autoTable;
   const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight(),M=40,CW=W-2*M;let y=M;
   const BR=[20,69,79];const sig=()=>doc.lastAutoTable.finalY;
@@ -561,12 +569,12 @@ async function pdfResumen(p,d){await cargarPDF();const c=cfg();const r=d.r;
   const ultV=d.vs.slice(0,3);
   if(ultV.length)tabla({head:[['Fecha','Detalle']],body:ultV.map(v=>[fFecha(v.fecha),pdfTxt([`${v.clima||''} · ${v.personal||0} personas · ${v.firma_sup?'firmada':'sin firmar'}${v.supervisor?' · '+v.supervisor:''}`,v.actividades&&'Actividades: '+v.actividades,v.observaciones&&'Observaciones: '+v.observaciones,v.acuerdos&&'Acuerdos: '+v.acuerdos].filter(Boolean).join('\n'))]),columnStyles:{0:{cellWidth:70}}});else par('Sin visitas registradas.');
   if(d.imp.length){nec(270);tit('Fotos importantes');const g=12,cw=(CW-g)/2,maxH=230;let col=0,rowH=0;
-    for(const f of d.imp){const j=await fotoJPG(f);if(!j)continue;let w=cw,h=cw*j.h/j.w;if(h>maxH){h=maxH;w=h*j.w/j.h}
+    for(const f of d.imp){const j=await fotoJPG(f);if(!j){d.fallidas=(d.fallidas||0)+1;continue}let w=cw,h=cw*j.h/j.w;if(h>maxH){h=maxH;w=h*j.w/j.h}
       const cap=doc.splitTextToSize(pdfTxt(`${fFecha(f.tomada_en||f.creado_en)}${f.nota?' · '+f.nota:''}`),cw);const tot=h+4+cap.length*10;
       if(col==0){if(y+tot>H-M-10){doc.addPage();y=M}rowH=0}
       const x=M+col*(cw+g);doc.addImage(j.data,'JPEG',x+(cw-w)/2,y,w,h);doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.text(cap,x,y+h+11);rowH=Math.max(rowH,tot+8);
       if(col==1){y+=rowH;col=0}else col=1}
-    if(col==1)y+=rowH}
+    if(col==1)y+=rowH;if(d.fallidas)par(`${d.fallidas} foto(s) marcada(s) no se pudieron cargar en este teléfono.`,8)}
   nec(70);y+=45;doc.setDrawColor(0);doc.setLineWidth(.6);doc.line(M,y,M+220,y);doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(pdfTxt(c.nombre||''),M,y+12);doc.text(pdfTxt(c.cargo||''),M,y+23);
   const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(7);doc.setTextColor(110);doc.text(pdfTxt(`OBRA CONTROL – Campo · ${p.codigo} · generado ${new Date().toLocaleString('es-DO')}`),M,H-22);doc.text(`Página ${i} de ${n}`,W-M,H-22,{align:'right'})}
   const nombre=`Informe-${String(p.codigo).replace(/[^\w-]/g,'')}-${hoy()}.pdf`;
@@ -576,11 +584,11 @@ function verPDF(file,e){const u=URL.createObjectURL(file);dlg.onclose=null;if(dl
   sheet(`<h2>Informe en PDF</h2>${e?`<p class="calc" style="color:var(--bad);margin:0">No se pudo abrir la hoja de compartir (${esc(e.name||'')}: ${esc(e.message||e)}).</p>`:''}
   <p class="muted" style="margin:0">Toca <b>Abrir PDF</b>. En el iPhone se abre el visor de PDF; ahí usa el botón Compartir para guardarlo en Archivos o enviarlo.</p>
   <a class="btn pri field" href="${u}" download="${esc(file.name)}" target="_blank" rel="noopener">Abrir PDF</a>
-  <iframe src="${u}" title="Vista del PDF" style="width:100%;height:55vh;border:1px solid var(--line);border-radius:8px;background:#fff"></iframe>
   <button class="btn" value="">Cerrar</button>`,()=>setTimeout(()=>URL.revokeObjectURL(u),120000))}
 function bajarArchivo(file){const u=URL.createObjectURL(file);const a=document.createElement('a');a.href=u;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
 async function informeResumen(p){const d=await datosResumen(p);const r=d.r;let pdf=null,err=null;
-  const prom=pdfResumen(p,d).then(f=>{pdf=f;const b=$('#pdfb');if(b){b.disabled=false;b.textContent='Compartir PDF'}},e=>{console.error(e);err=e;const b=$('#pdfb');if(b){b.disabled=false;b.textContent='Reintentar PDF'}const q=$('#pdferr');if(q){q.hidden=false;q.textContent='No se pudo crear el PDF: '+(e.message||e)}});
+  const listo=()=>{const b=$('#pdfb');if(b){b.disabled=false;b.textContent='Compartir PDF'}const q=$('#pdferr');if(q&&d.fallidas){q.hidden=false;q.textContent=`Atención: ${d.fallidas} de ${d.imp.length} fotos importantes no se pudieron cargar.`}};
+  const prom=pdfResumen(p,d).then(f=>{pdf=f;listo()},e=>{console.error(e);err=e;const b=$('#pdfb');if(b){b.disabled=false;b.textContent='Reintentar PDF'}const q=$('#pdferr');if(q){q.hidden=false;q.textContent='No se pudo crear el PDF: '+(e.message||e)}});
   sheet(`<h2>Informe resumido</h2>
   <p class="muted" style="margin:0">${esc(p.codigo)} · ${esc(p.nombre)} · corte ${fFecha(hoy())}</p>
   <div class="kpis"><div><div class="lbl">Avance</div><div class="big">${r.pct.toFixed(1)}%</div></div><div><div class="lbl">Ejecutado</div><div style="font-weight:600">${rd(r.ejec)}</div></div><div><div class="lbl">Por ejecutar</div><div style="font-weight:600">${rd(r.presup-r.ejec)}</div></div></div>
@@ -681,13 +689,14 @@ async function sincronizar(){
   try{
     // 1) subir lo pendiente
     for(const s of SYNC_STORES){for(const r of (await db.all(s)).filter(r=>r._pend)){
+      let etapa='preparar';
       try{
-        const{blob,_pend,_err,...datos}=r;
+        const{blob,_pend,_err,...datos}=r;etapa='subir foto';
         if(s=='fotos'&&blob&&!datos.ruta){const ruta=`${r.proyecto_id}/${r.id}.jpg`;const up=await SB.storage.from('fotos').upload(ruta,blob,{upsert:true,contentType:'image/jpeg'});if(up.error)throw up.error;datos.ruta=ruta;r.ruta=ruta}
-        const pid=s=='proyectos'?r.id:r.proyecto_id;
+        etapa='guardar en el servidor';const pid=s=='proyectos'?r.id:r.proyecto_id;
         const{error}=await SB.from('registros').upsert({id:r.id,tipo:s,proyecto_id:pid,datos,version:r.version||1});
-        if(error)throw error;delete r._pend;delete r._err;await db.put(s,r);
-      }catch(e){r._err=String(e.message||e).slice(0,200);await db.put(s,r);SY.error=r._err}
+        if(error)throw error;etapa='guardar en el teléfono';delete r._pend;delete r._err;await db.put(s,r);
+      }catch(e){console.error(s,etapa,e);r._err=(`${s} · ${etapa}: `+(e&&(e.message||e.error_description||e.error||e.name)||String(e))).slice(0,200);try{await db.put(s,r)}catch(_){}SY.error=r._err}
     }}
     // 2) bajar lo nuevo
     let desde=LS.get('sync.cursor','1970-01-01T00:00:00Z');
@@ -698,7 +707,7 @@ async function sincronizar(){
     // 3) bajar fotos que faltan en este teléfono
     for(const f of (await db.all('fotos')).filter(f=>!f.blob&&f.ruta&&!f.anulado)){const{data}=await SB.storage.from('fotos').download(f.ruta);if(data){f.blob=data;await db.put('fotos',f);cambios++}}
     SY.ultima=now();LS.set('sync.ultima',SY.ultima);
-  }catch(e){console.error(e);SY.error=String(e.message||e)}
+  }catch(e){console.error(e);SY.error=String(e&&e.message||e)}
   SY.corriendo=false;await contarPend();
   if(cambios&&!document.querySelector('dialog[open]')&&!['importar'].includes(cur().v))render();
 }
