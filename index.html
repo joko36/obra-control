@@ -78,6 +78,8 @@ main{max-width:760px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-rig
 .empty{padding:22px;text-align:center;color:var(--muted)}
 .grid-ph{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
 .grid-ph button{padding:0;border:0;background:var(--line);aspect-ratio:1;border-radius:4px;overflow:hidden}
+.grid-ph button{position:relative}
+.grid-ph .star{position:absolute;top:4px;right:4px;background:var(--hv);color:var(--hv-ink);border-radius:50%;width:24px;height:24px;display:grid;place-items:center;font-size:14px;line-height:1}
 .grid-ph img{width:100%;height:100%;object-fit:cover;display:block}
 .sample{font-size:12px;color:var(--muted)}
 table{width:100%;border-collapse:collapse;font-size:14px}
@@ -390,9 +392,10 @@ V.bitacora=async()=>{
 const urls=new Map();
 const furl=f=>{if(!f.blob)return f.data||'';if(!urls.has(f.id))urls.set(f.id,URL.createObjectURL(f.blob));return urls.get(f.id)};
 let fotoCache=[];
-function gridFotos(fs){fotoCache=fs;return fs.length?`<div class="grid-ph">${fs.map(f=>`<button data-f="${esc(f.id)}" aria-label="${esc(f.nota||'Foto')}"><img src="${furl(f)}" alt="" loading="lazy"></button>`).join('')}</div>`:'<div class="card empty">Sin fotos.</div>'}
+function gridFotos(fs){fotoCache=fs;return fs.length?`<div class="grid-ph">${fs.map(f=>`<button data-f="${esc(f.id)}" aria-label="${esc(f.nota||'Foto')}"><img src="${furl(f)}" alt="" loading="lazy">${f.destacada?'<span class="star" aria-label="Importante">★</span>':''}</button>`).join('')}</div>`:'<div class="card empty">Sin fotos.</div>'}
 function bindFotos(){document.querySelectorAll('[data-f]').forEach(b=>b.onclick=async()=>{const f=await db.get('fotos',b.dataset.f);
-  sheet(`<div class="viewer"><img src="${furl(f)}" alt=""></div><p>${esc(f.nota||'Sin descripción')}</p><p class="muted">${fHora(f.tomada_en||f.creado_en)} · ${fGps(f.gps)}</p><div class="actions"><button class="btn" value="nota">Editar descripción</button><button class="btn dan" value="anu">Anular</button><button class="btn" value="">Cerrar</button></div>`,v=>{
+  sheet(`<div class="viewer"><img src="${furl(f)}" alt=""></div><p>${esc(f.nota||'Sin descripción')}</p><p class="muted">${fHora(f.tomada_en||f.creado_en)} · ${fGps(f.gps)}</p><div class="actions"><button class="btn ${f.destacada?'hv':''}" value="dest">${f.destacada?'★ Quitar de importantes':'☆ Marcar importante'}</button><button class="btn" value="nota">Editar descripción</button><button class="btn dan" value="anu">Anular</button><button class="btn" value="">Cerrar</button></div>`,v=>{
+    if(v=='dest'){f.destacada=!f.destacada;guardar('fotos',f,f.destacada?'foto importante':'quitar importante').then(()=>{toast(f.destacada?'Foto marcada: saldrá en el informe':'La foto ya no sale en el informe');render()})}
     if(v=='nota')form('Descripción de la foto',[{k:'nota',l:'Descripción',t:'textarea'}],f,async o=>{f.nota=o.nota;await guardar('fotos',f);render()});
     if(v=='anu')pedirMotivo('Anular foto',async m=>{await anular('fotos',f,m);render()});
   })})}
@@ -505,7 +508,8 @@ async function datosResumen(p){
   const completas=parts.filter(x=>r.porP[x.id].pct>=99.9999);
   const sinIniciar=parts.filter(x=>!r.porP[x.id].med);
   const medVal=r.meds.filter(m=>m.estado=='validada').length;
-  return{r,parts,vs,is,fs,abiertas,porGrav,excedidas,completas,sinIniciar,medVal,medBorr:r.meds.length-medVal,firmadas:vs.filter(v=>v.firma_sup).length};
+  const imp=fs.filter(f=>f.destacada).reverse();
+  return{r,parts,vs,is,fs,abiertas,porGrav,excedidas,completas,sinIniciar,medVal,imp,medBorr:r.meds.length-medVal,firmadas:vs.filter(v=>v.firma_sup).length};
 }
 function textoResumen(p,d){const c=cfg();const L=[];
   L.push(`INFORME RESUMIDO · ${p.codigo} ${p.nombre}`);
@@ -521,40 +525,71 @@ function textoResumen(p,d){const c=cfg();const L=[];
   if(d.abiertas.length){L.push('','Incidencias abiertas:');d.abiertas.slice(0,10).forEach(i=>L.push(`- [${i.gravedad}] ${i.titulo} (${i.estado})`))}
   const ov=d.vs[0];if(ov&&(ov.observaciones||ov.acuerdos)){L.push('',`Última visita (${fFecha(ov.fecha)}):`);if(ov.observaciones)L.push('Observaciones: '+ov.observaciones);if(ov.acuerdos)L.push('Acuerdos: '+ov.acuerdos)}
   return L.join('\n')}
-async function informeResumen(p){const d=await datosResumen(p);const r=d.r;
+let libPDF=null;
+const cargarJS=src=>new Promise((res,rej)=>{const e=document.createElement('script');e.src=src;e.onload=res;e.onerror=()=>rej(new Error('No se pudo cargar '+src));document.head.appendChild(e)});
+function cargarPDF(){return libPDF||(libPDF=cargarJS('vendor/jspdf.umd.min.js').then(()=>cargarJS('vendor/jspdf.plugin.autotable.min.js')).catch(e=>{libPDF=null;throw e}))}
+const fotoJPG=(f,max=1400)=>new Promise(res=>{const u=furl(f);if(!u)return res(null);const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight));const cv=document.createElement('canvas');cv.width=Math.round(im.naturalWidth*k);cv.height=Math.round(im.naturalHeight*k);const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.drawImage(im,0,0,cv.width,cv.height);res({data:cv.toDataURL('image/jpeg',.82),w:cv.width,h:cv.height})};im.onerror=()=>res(null);im.src=u});
+const pdfTxt=v=>String(v??'').replace(/[^\x00-\xFF€]/g,'');
+async function pdfResumen(p,d){await cargarPDF();const c=cfg();const r=d.r;
+  const doc=new window.jspdf.jsPDF({unit:'pt',format:'letter'});const AT=window.autoTable;
+  const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight(),M=40,CW=W-2*M;let y=M;
+  const BR=[20,69,79];const sig=()=>doc.lastAutoTable.finalY;
+  const nec=h=>{if(y+h>H-M-10){doc.addPage();y=M}};
+  const tit=t=>{nec(40);y+=14;doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(...BR);doc.text(pdfTxt(t.toUpperCase()),M,y);doc.setDrawColor(...BR);doc.setLineWidth(1.2);doc.line(M,y+4,W-M,y+4);doc.setTextColor(0);y+=12};
+  const par=(t,sz=9,b=false)=>{doc.setFont('helvetica',b?'bold':'normal');doc.setFontSize(sz);for(const l of doc.splitTextToSize(pdfTxt(t),CW)){nec(sz+3);doc.text(l,M,y+sz);y+=sz+3}};
+  const base={margin:{left:M,right:M,top:M,bottom:M+10},styles:{font:'helvetica',fontSize:8.5,cellPadding:3,lineColor:[150,150,150],lineWidth:.5,textColor:0},headStyles:{fillColor:BR,textColor:255,fontStyle:'bold'},theme:'grid'};
+  const tabla=o=>{AT(doc,{...base,startY:y,...o,styles:{...base.styles,...(o.styles||{})},headStyles:{...base.headStyles,...(o.headStyles||{})}});y=sig()+6};
+  // encabezado
+  doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text(pdfTxt(c.institucion||''),M,y+10);doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text('Supervisión de obras',M,y+22);
+  doc.text('Informe resumido',W-M,y+10,{align:'right'});doc.text('Corte al '+fFecha(hoy()),W-M,y+22,{align:'right'});y+=40;
+  doc.setFont('helvetica','bold');doc.setFontSize(17);doc.setTextColor(...BR);doc.text('INFORME RESUMIDO DEL PROYECTO',M,y);doc.setTextColor(0);y+=10;
+  tabla({body:[['Proyecto',{content:pdfTxt(`${p.codigo} · ${p.nombre}`),colSpan:3,styles:{fontStyle:'bold'}}],['Ubicación',pdfTxt(p.ubicacion||'—'),'Inicio',fFecha(p.inicio)||'—'],['Contratista',pdfTxt(p.contratista||'—'),'Contrato',pdfTxt(p.contrato||'—')]],columnStyles:{0:{fontStyle:'bold',cellWidth:70},2:{fontStyle:'bold',cellWidth:60}},styles:{fontSize:9}});
+  tit('Resumen económico');
+  tabla({head:[['Avance','Presupuesto','Ejecutado','Por ejecutar']],body:[[r.pct.toFixed(1)+' %',rd(r.presup),rd(r.ejec),rd(r.presup-r.ejec)]],styles:{fontSize:12,fontStyle:'bold',halign:'center'},headStyles:{halign:'center'}});
+  par(`Partidas: ${d.parts.length} (${d.completas.length} completas, ${d.sinIniciar.length} sin iniciar${d.excedidas.length?`, ${d.excedidas.length} excedidas`:''}) · Mediciones: ${r.meds.length} (${d.medVal} validadas, ${d.medBorr} en borrador) · Visitas: ${d.vs.length} (${d.firmadas} firmadas) · Incidencias abiertas: ${d.abiertas.length} · Fotos: ${d.fs.length}`);
+  tit('Avance por partida');
+  if(d.parts.length){const ex=new Set(d.excedidas.map(x=>x.id));
+    tabla({head:[['Código','Descripción','Ud.','Presup.','Medido','%','Monto presup.','Monto ejec.']],
+      body:d.parts.map(x=>{const e=r.porP[x.id];return[pdfTxt(x.codigo),pdfTxt(x.descripcion),pdfTxt(x.unidad),qty(x.cantidad),qty(e.med),e.pct.toFixed(1)+'%'+(ex.has(x.id)?' *':''),rd(Math.round((+x.cantidad||0)*cents(x.precio))),rd(e.monto)]}),
+      foot:[[{content:'Total',colSpan:5},r.pct.toFixed(1)+'%',rd(r.presup),rd(r.ejec)]],footStyles:{fillColor:[230,236,235],textColor:0,fontStyle:'bold',halign:'right'},
+      styles:{fontSize:7.5},columnStyles:{0:{cellWidth:38},2:{cellWidth:28},3:{halign:'right'},4:{halign:'right'},5:{halign:'right'},6:{halign:'right',cellWidth:72},7:{halign:'right',cellWidth:72}},
+      didParseCell:h=>{if(h.section=='body'&&ex.has(d.parts[h.row.index].id)){h.cell.styles.textColor=[194,57,43];h.cell.styles.fontStyle='bold'}}});
+    if(d.excedidas.length)par('* Partida con cantidad medida mayor que la presupuestada.',7.5)}else par('Sin partidas registradas.');
+  tit('Incidencias abiertas');
+  if(d.abiertas.length)tabla({head:[['Gravedad','Incidencia','Estado','Registrada']],body:d.abiertas.map(i=>[pdfTxt(i.gravedad),pdfTxt(i.titulo+(i.descripcion?'\n'+i.descripcion:'')),pdfTxt(i.estado),fFecha(i.creado_en)]),columnStyles:{0:{cellWidth:55},2:{cellWidth:60},3:{cellWidth:70}}});else par('No hay incidencias abiertas.');
+  tit('Últimas visitas');
+  const ultV=d.vs.slice(0,3);
+  if(ultV.length)tabla({head:[['Fecha','Detalle']],body:ultV.map(v=>[fFecha(v.fecha),pdfTxt([`${v.clima||''} · ${v.personal||0} personas · ${v.firma_sup?'firmada':'sin firmar'}${v.supervisor?' · '+v.supervisor:''}`,v.actividades&&'Actividades: '+v.actividades,v.observaciones&&'Observaciones: '+v.observaciones,v.acuerdos&&'Acuerdos: '+v.acuerdos].filter(Boolean).join('\n'))]),columnStyles:{0:{cellWidth:70}}});else par('Sin visitas registradas.');
+  if(d.imp.length){nec(270);tit('Fotos importantes');const g=12,cw=(CW-g)/2,maxH=230;let col=0,rowH=0;
+    for(const f of d.imp){const j=await fotoJPG(f);if(!j)continue;let w=cw,h=cw*j.h/j.w;if(h>maxH){h=maxH;w=h*j.w/j.h}
+      const cap=doc.splitTextToSize(pdfTxt(`${fFecha(f.tomada_en||f.creado_en)}${f.nota?' · '+f.nota:''}`),cw);const tot=h+4+cap.length*10;
+      if(col==0){if(y+tot>H-M-10){doc.addPage();y=M}rowH=0}
+      const x=M+col*(cw+g);doc.addImage(j.data,'JPEG',x+(cw-w)/2,y,w,h);doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.text(cap,x,y+h+11);rowH=Math.max(rowH,tot+8);
+      if(col==1){y+=rowH;col=0}else col=1}
+    if(col==1)y+=rowH}
+  nec(70);y+=45;doc.setDrawColor(0);doc.setLineWidth(.6);doc.line(M,y,M+220,y);doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(pdfTxt(c.nombre||''),M,y+12);doc.text(pdfTxt(c.cargo||''),M,y+23);
+  const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(7);doc.setTextColor(110);doc.text(pdfTxt(`OBRA CONTROL – Campo · ${p.codigo} · generado ${new Date().toLocaleString('es-DO')}`),M,H-22);doc.text(`Página ${i} de ${n}`,W-M,H-22,{align:'right'})}
+  const nombre=`Informe-${String(p.codigo).replace(/[^\w-]/g,'')}-${hoy()}.pdf`;
+  return new File([doc.output('blob')],nombre,{type:'application/pdf'});
+}
+function bajarArchivo(file){const u=URL.createObjectURL(file);const a=document.createElement('a');a.href=u;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
+async function informeResumen(p){const d=await datosResumen(p);const r=d.r;let pdf=null,err=null;
+  const prom=pdfResumen(p,d).then(f=>{pdf=f;const b=$('#pdfb');if(b){b.disabled=false;b.textContent='Compartir PDF'}},e=>{console.error(e);err=e;const b=$('#pdfb');if(b){b.disabled=false;b.textContent='Reintentar PDF'}});
   sheet(`<h2>Informe resumido</h2>
   <p class="muted" style="margin:0">${esc(p.codigo)} · ${esc(p.nombre)} · corte ${fFecha(hoy())}</p>
   <div class="kpis"><div><div class="lbl">Avance</div><div class="big">${r.pct.toFixed(1)}%</div></div><div><div class="lbl">Ejecutado</div><div style="font-weight:600">${rd(r.ejec)}</div></div><div><div class="lbl">Por ejecutar</div><div style="font-weight:600">${rd(r.presup-r.ejec)}</div></div></div>
-  <table><tr><th>Partidas</th><td class="n">${d.parts.length}</td></tr><tr><th>Completas / sin iniciar</th><td class="n">${d.completas.length} / ${d.sinIniciar.length}</td></tr>${d.excedidas.length?`<tr><th style="color:var(--bad)">Excedidas</th><td class="n" style="color:var(--bad)">${d.excedidas.length}</td></tr>`:''}<tr><th>Mediciones validadas / borrador</th><td class="n">${d.medVal} / ${d.medBorr}</td></tr><tr><th>Visitas</th><td class="n">${d.vs.length}</td></tr><tr><th>Incidencias abiertas</th><td class="n">${d.abiertas.length}</td></tr><tr><th>Fotos</th><td class="n">${d.fs.length}</td></tr></table>
-  <p class="muted" style="margin:0">El PDF incluye la tabla de partidas, las incidencias abiertas, las últimas visitas y fotos recientes. En el iPhone, en la pantalla de imprimir toca Compartir para guardarlo como PDF o enviarlo.</p>
-  <div class="actions"><button class="btn pri" value="pdf">Imprimir / PDF</button><button class="btn" value="txt">Compartir texto</button></div><button class="btn" value="">Cerrar</button>`,async v=>{
-    if(v=='pdf')return imprimirResumen(p,d);
-    if(v=='txt'){const t=textoResumen(p,d);
+  <table><tr><th>Partidas</th><td class="n">${d.parts.length}</td></tr><tr><th>Completas / sin iniciar</th><td class="n">${d.completas.length} / ${d.sinIniciar.length}</td></tr>${d.excedidas.length?`<tr><th style="color:var(--bad)">Excedidas</th><td class="n" style="color:var(--bad)">${d.excedidas.length}</td></tr>`:''}<tr><th>Mediciones validadas / borrador</th><td class="n">${d.medVal} / ${d.medBorr}</td></tr><tr><th>Visitas</th><td class="n">${d.vs.length}</td></tr><tr><th>Incidencias abiertas</th><td class="n">${d.abiertas.length}</td></tr><tr><th>Fotos importantes en el informe</th><td class="n">${d.imp.length} de ${d.fs.length}</td></tr></table>
+  <p class="muted" style="margin:0">${d.imp.length?'El PDF lleva solo las fotos marcadas como importantes (★).':'No hay fotos marcadas como importantes. Abre una foto y toca ★ Importante para que salga en el informe.'}</p>
+  <div class="actions"><button type="button" class="btn pri" id="pdfb" disabled>Preparando PDF…</button><button type="button" class="btn" id="txtb">Compartir texto</button></div><button class="btn" value="">Cerrar</button>`,null,()=>{
+    $('#pdfb').onclick=async()=>{
+      if(err||!pdf){err=null;$('#pdfb').disabled=true;$('#pdfb').textContent='Preparando PDF…';try{pdf=await pdfResumen(p,d)}catch(e){console.error(e);$('#pdfb').disabled=false;$('#pdfb').textContent='Reintentar PDF';return toast('No se pudo crear el PDF: '+e.message)}$('#pdfb').disabled=false;$('#pdfb').textContent='Compartir PDF';return toast('PDF listo; toca de nuevo para compartir')}
+      if(navigator.canShare&&navigator.canShare({files:[pdf]})){try{await navigator.share({files:[pdf],title:pdf.name})}catch(e){if(e.name!='AbortError'){bajarArchivo(pdf)}}}else bajarArchivo(pdf);
+      log('informe resumido PDF','proyectos',p.id)};
+    $('#txtb').onclick=async()=>{const t=textoResumen(p,d);
       if(navigator.share){try{await navigator.share({title:`Informe ${p.codigo}`,text:t})}catch(e){}return}
-      try{await navigator.clipboard.writeText(t);toast('Resumen copiado; pégalo en WhatsApp o en un correo')}catch(e){toast('No se pudo compartir desde este navegador')}}
+      try{await navigator.clipboard.writeText(t);toast('Resumen copiado; pégalo en WhatsApp o en un correo')}catch(e){toast('No se pudo compartir desde este navegador')}};
   });
-  await log('informe resumido','proyectos',p.id);
 }
-function imprimirResumen(p,d){const c=cfg();const r=d.r;
-  const filaP=x=>{const e=r.porP[x.id];const ex=e.pct>100.0001;return`<tr${ex?' class="ex"':''}><td>${esc(x.codigo)}</td><td>${esc(x.descripcion)}</td><td>${esc(x.unidad)}</td><td class="n">${qty(x.cantidad)}</td><td class="n">${qty(e.med)}</td><td class="n">${e.pct.toFixed(1)}%${ex?' ▲':''}</td><td class="n">${rd(Math.round((+x.cantidad||0)*cents(x.precio)))}</td><td class="n">${rd(e.monto)}</td></tr>`};
-  const ultV=d.vs.slice(0,3);const fotos=d.fs.slice(0,8);
-  $('#report').innerHTML=`<div style="display:flex;justify-content:space-between"><div><b>${esc(c.institucion)}</b><br>Supervisión de obras</div><div style="text-align:right">Informe resumido<br>Corte al ${fFecha(hoy())}</div></div>
-  <h1>Informe resumido del proyecto</h1>
-  <table><tr><th>Proyecto</th><td colspan="3"><b>${esc(p.codigo)} · ${esc(p.nombre)}</b></td></tr><tr><th>Ubicación</th><td>${esc(p.ubicacion||'—')}</td><th>Inicio</th><td>${esc(fFecha(p.inicio)||'—')}</td></tr><tr><th>Contratista</th><td>${esc(p.contratista||'—')}</td><th>Contrato</th><td>${esc(p.contrato||'—')}</td></tr></table>
-  <h2>Resumen económico</h2>
-  <div class="kp"><div>Avance<b>${r.pct.toFixed(1)} %</b></div><div>Presupuesto<b>${rd(r.presup)}</b></div><div>Ejecutado<b>${rd(r.ejec)}</b></div><div>Por ejecutar<b>${rd(r.presup-r.ejec)}</b></div></div>
-  <p>Partidas: ${d.parts.length} (${d.completas.length} completas, ${d.sinIniciar.length} sin iniciar${d.excedidas.length?`, <b>${d.excedidas.length} excedidas</b>`:''}) · Mediciones: ${r.meds.length} (${d.medVal} validadas, ${d.medBorr} en borrador) · Visitas: ${d.vs.length} (${d.firmadas} firmadas) · Incidencias abiertas: ${d.abiertas.length} · Fotos: ${d.fs.length}</p>
-  <h2>Avance por partida</h2>
-  ${d.parts.length?`<table class="pt"><thead><tr><th>Código</th><th>Descripción</th><th>Ud.</th><th class="n">Presup.</th><th class="n">Medido</th><th class="n">%</th><th class="n">Monto presup.</th><th class="n">Monto ejec.</th></tr></thead><tbody>${d.parts.map(filaP).join('')}</tbody><tfoot><tr><th colspan="5">Total</th><th class="n">${r.pct.toFixed(1)}%</th><th class="n">${rd(r.presup)}</th><th class="n">${rd(r.ejec)}</th></tr></tfoot></table>${d.excedidas.length?'<p style="font-size:8.5pt">▲ Partida con cantidad medida mayor que la presupuestada.</p>':''}`:'<p>Sin partidas registradas.</p>'}
-  <h2>Incidencias abiertas</h2>
-  ${d.abiertas.length?`<table><tr><th>Gravedad</th><th>Incidencia</th><th>Estado</th><th>Registrada</th></tr>${d.abiertas.map(i=>`<tr><td>${esc(i.gravedad)}</td><td><b>${esc(i.titulo)}</b>${i.descripcion?`<br>${esc(i.descripcion)}`:''}</td><td>${esc(i.estado)}</td><td>${fFecha(i.creado_en)}</td></tr>`).join('')}</table>`:'<p>No hay incidencias abiertas.</p>'}
-  <h2>Últimas visitas</h2>
-  ${ultV.length?ultV.map(v=>`<p><b>${fFecha(v.fecha)}</b> · ${esc(v.clima||'')} · ${esc(v.personal||0)} personas${v.firma_sup?' · firmada':' · sin firmar'}${v.supervisor?' · '+esc(v.supervisor):''}${v.actividades?`<br>Actividades: ${esc(v.actividades)}`:''}${v.observaciones?`<br>Observaciones: ${esc(v.observaciones)}`:''}${v.acuerdos?`<br>Acuerdos: ${esc(v.acuerdos)}`:''}</p>`).join(''):'<p>Sin visitas registradas.</p>'}
-  ${fotos.length?`<h2>Fotos recientes</h2><div class="ph c4">${fotos.map(f=>`<figure><img src="${furl(f)}"><figcaption style="font-size:8pt">${fFecha(f.tomada_en||f.creado_en)}${f.nota?' · '+esc(f.nota):''}</figcaption></figure>`).join('')}</div>`:''}
-  <div class="sigs"><div><hr>${esc(c.nombre||'')}<br>${esc(c.cargo||'')}</div><div></div></div>
-  <p style="font-size:8pt;margin-top:16pt">Generado con OBRA CONTROL – Campo · ${new Date().toLocaleString('es-DO')}</p>`;
-  setTimeout(()=>{try{window.print()}catch(e){toast('Este navegador no permite imprimir desde aquí')}},150)}
-
 /* ---------- respaldo ---------- */
 const b64=blob=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(blob)});
 async function exportar(){toast('Preparando respaldo…');const out={app:'obra-control',version:1,exportado:now(),dispositivo:DEV,cfg:cfg()};
